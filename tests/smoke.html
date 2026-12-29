@@ -23,24 +23,52 @@ document.getElementById('f').onload = () => {
   const w = document.getElementById('f').contentWindow;
   w.onerror = m => log('IFRAME ERR ' + m);
   const A = w.__dollsym;
-  A.loadImage(face(), false);
-  setTimeout(() => {
-    const S = A.S;
-    S.axis.a.x = 400; S.axis.a.y = 100; S.axis.b.x = 400; S.axis.b.y = 500;
-    S.scale.method = 'ruler';
-    S.scale.ruler.p1 = { x: 100, y: 550 }; S.scale.ruler.p2 = { x: 500, y: 550 }; S.scale.ruler.mm = 40;
-    w.document.getElementById('applyScale').click();
-    S.pairs.push({ name: '内眼角', p: [{ x: 340, y: 300 }, { x: 464, y: 306 }] });
-    S.pairs.push({ name: '外眼角', p: [{ x: 544, y: 306 }, { x: 260, y: 300 }] });
-    S.active = 0;
+  // Dispatch on the real canvas. Synthetic pointers have no hardware capture.
+  const canvas = w.document.querySelector('#cv');
+  canvas.setPointerCapture = () => {};
+  function touch(type, point) {
+    const box = canvas.getBoundingClientRect(), p = A.toScr(point);
+    canvas.dispatchEvent(new w.PointerEvent(type, {pointerType:'touch',pointerId:2,
+      clientX:box.left+p.x, clientY:box.top+p.y, bubbles:true}));
+  }
+  function tapAt(p) { touch('pointerdown',p); touch('pointerup',p); }
+  function movePoint(start, end) {
+    touch('pointerdown',start); touch('pointermove',end); touch('pointerup',end);
+  }
+  const $ = s=>w.document.querySelector(s);
+  const observer=new MutationObserver(()=>{
+    const S=A.S;
+    if (S.tab!=='axis') return;
+    observer.disconnect();
+    A.setTab('align');
+    movePoint(S.axis.a,{x:400,y:100});
+    movePoint(S.axis.b,{x:400,y:500});
+    $('#confirmAxis').click();
+    A.setTab('scale');
+    $('#sMethod [data-v="ruler"]').click();
+    $('#sMM').value=40;
+    $('#sMM').dispatchEvent(new w.Event('input'));
+    tapAt({x:100,y:550});
+    tapAt({x:500,y:550});
+    $('#applyScale').click();
     A.setTab('measure');
-    A.summaryLines().forEach(log);
-    log('results: ' + w.document.getElementById('results').innerText.replace(/\n/g, ' | '));
-    A.setTab(location.hash.slice(1) || 'mirror');
+    $('[data-name="内眼角"]').click();
+    tapAt({x:340,y:300}); tapAt({x:464,y:306});
+    $('[data-name="外眼角"]').click();
+    tapAt({x:544,y:306}); tapAt({x:260,y:300});
+    $('[data-name="内眼角"]').click();
+    const lines=A.summaryLines();
+    lines.forEach(log);
+    if (!lines.some(l=>l.startsWith('内眼角') && l.includes('右边低 0.60 mm') && l.includes('右边离中线远 0.40 mm')) ||
+        !lines.some(l=>l.includes('眼宽') && l.includes('8.00 mm') && l.includes('一致'))) log('FAIL manual calibration or measurements');
+    A.setTab(location.hash.slice(1)||'mirror');
     A.exportImage();
-    log('export len ' + w.document.getElementById('pvImg').src.length);
-    w.document.getElementById('preview').classList.remove('show');
+    log('export len '+$('#pvImg').src.length);
+    $('#pvClose').click();
+    A.render();
     log('DONE');
-  }, 500);
+  });
+  observer.observe($('#tabs'),{attributes:true,subtree:true});
+  A.loadImage(face(),false);
 };
 </script></body></html>

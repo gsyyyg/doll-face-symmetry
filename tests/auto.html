@@ -45,6 +45,19 @@ f.onload = async () => {
   const w = f.contentWindow, A = w.__dollsym, S = A.S, doc = w.document;
   const $ = s => doc.querySelector(s);
   w.onerror = m => log('IFRAME ERR ' + m);
+  // Dispatch on the real canvas. Synthetic pointers have no hardware capture.
+  const canvas = w.document.querySelector('#cv');
+  canvas.setPointerCapture = () => {};
+  function touch(type, point) {
+    const box = canvas.getBoundingClientRect(), p = A.toScr(point);
+    canvas.dispatchEvent(new w.PointerEvent(type, {pointerType:'touch',pointerId:2,
+      clientX:box.left+p.x, clientY:box.top+p.y, bubbles:true}));
+  }
+  function tapAt(p) { touch('pointerdown',p); touch('pointerup',p); }
+  function movePoint(start, end) {
+    touch('pointerdown',start); touch('pointermove',end); touch('pointerup',end);
+  }
+  check(!$('#tabs').offsetHeight && !$('#top').offsetHeight && $('[data-act="cam"]').offsetHeight >= 48, '首屏隐藏无效工具，拍照和选图可直接用');
   const open = (options = {}, source = '') => new Promise(resolve => {
     A.setTab('photo');
     const observer = new MutationObserver(() => {
@@ -78,6 +91,8 @@ f.onload = async () => {
   }
   await open({}, '#fileLib');
   checkAxis(11);
+  check([...doc.querySelectorAll('#tabs [data-tab]')].map(b=>b.textContent.trim()).join('|') === '自动检查|镜像|精细测量', '只显示三个主要入口');
+  check($('#scanInfo').innerText.includes('上移') && $('#scanInfo').innerText.includes('左移'), '以左边为参照，右边应上移、左移');
   const estimate = A.summaryLines().join(' ');
   const dy = /右边低 ([\d.]+) 像素/.exec(estimate);
   const dx = /右边离中线远 ([\d.]+) 像素/.exec(estimate);
@@ -85,9 +100,14 @@ f.onload = async () => {
     '两眼有偏差，未标定前用像素显示 ' + estimate);
   check(dy && dx && Math.abs(+dy[1] - 12) <= .5 && Math.abs(+dx[1] - 9) <= .5,
     '实心椭圆的中心估计误差不超过半个像素');
-  check(/右边低/.test($('#scanResult')?.innerText), '导入即在中线页看到偏差');
+  check(/12\.\d/.test($('#scanResult')?.innerText), '导入即在自动检查页看到偏差');
   A.exportImage();
   check($('#preview').classList.contains('show') && $('#pvImg').src.startsWith('data:image/jpeg;') && $('#pvImg').src.length > 5000, '自动结果可导出图片');
+  await $('#pvImg').decode();
+  const croppedWidth = $('#pvImg').naturalWidth;
+  $('#fullImage')?.click();
+  await $('#pvImg').decode();
+  check(croppedWidth < 900 && $('#pvImg').naturalWidth === 900, '保存默认按当前放大范围，也能切换到完整照片');
   $('#pvClose').click();
   const zoom = A.view.s;
   A.setTab('scale');
@@ -97,8 +117,13 @@ f.onload = async () => {
     return q.x > 13 && q.x < cv.clientWidth-13 && q.y > 13 && q.y < cv.clientHeight-$('#hint').offsetHeight-13;
   };
   check([S.scale.ruler.p1,S.scale.ruler.p2].every(visible), '从自动放大的脸切到比例尺时两个绿点可见');
-  S.scale.ruler.p1 = {x:100,y:660}; S.scale.ruler.p2 = {x:500,y:660}; S.scale.ruler.mm = 40;
-  $('#applyScale')?.click();
+  $('#applyScale').click();
+  check(!A.summaryLines().join('').includes(' mm'), '默认绿点不可确认');
+  $('#sMM').value = '40'; $('#sMM').dispatchEvent(new w.Event('input'));
+  tapAt({x:100,y:660});
+  check($('#applyScale').disabled, '只放一个标定点仍不可确认');
+  tapAt({x:500,y:660});
+  $('#applyScale').click();
   const mm = A.summaryLines().join(' ');
   check(/右边低 1\.[0-3]\d mm/.test(mm), '校准后按实际比例显示 ' + mm);
   A.setTab('axis');
@@ -122,6 +147,29 @@ f.onload = async () => {
   await open({angle:0, equal:true, liner:true});
   check(S.pairs.length === 1 && Math.hypot(S.pairs[0].p[0].x-441, S.pairs[0].p[0].y-345) < 3,
     '眼眶旁单侧描线不应拉偏暗色眼眶中心 ' + JSON.stringify(S.pairs[0]?.p[0]));
+  await open({angle:0, equal:true});
+  A.setTab('measure');
+  check(['#allResults','[data-dialog="features"]'].every(s=>$(s).getBoundingClientRect().right<=w.innerWidth), '全部部位和全部结果按钮在屏幕内');
+  check($('#panel').offsetHeight <= 760*.32, '精细测量面板占屏幕不超过 32%');
+  $('[data-name="眼睛最高点"]').click();
+  tapAt({x:441,y:315}); tapAt({x:648,y:327});
+  const high = S.pairs[S.active];
+  check(high?.name === '眼睛最高点' && high.p.every(Boolean) && S.pairs[0].p[0].y > 340, '眼皮离中心约 20 屏幕像素，点两次仍放在最高点');
+  check($('#activeResult')?.innerText.includes('眼睛最高点'), '当前部位的结果始终在手边');
+  $('[data-name="内眼角"]').click();
+  tapAt({x:484,y:345}); tapAt({x:596,y:345});
+  $('[data-name="外眼角"]').click();
+  tapAt({x:398,y:345}); tapAt({x:682,y:345});
+  check(A.summaryLines().some(t=>t.includes('眼宽') && t.includes('86.0')), '内外眼角都能放点并派生眼宽');
+  $('[data-name="眼睛最高点"]').click();
+  check(S.pairs[S.active]===high, '选中的最高点与蓝色箭头对应');
+  A.render();
+  const rects = A.tagBounds?.() || [];
+  check(rects.length === 8 && rects.every((a,i)=>rects.slice(i+1).every(b =>
+    a.x+a.w <= b.x || b.x+b.w <= a.x || a.y+a.h <= b.y || b.y+b.h <= a.y)), '四对眼部标签不相互遮挡');
+  const topRight=A.toScr(high.p[1]);
+  const tip={x:topRight.x-31*.6-A.view.x,y:topRight.y-31*.8-A.view.y};
+  check(!rects.some(r=>tip.x>r.x && tip.x<r.x+r.w && tip.y>r.y && tip.y<r.y+r.h),'蓝色箭头尖端不遮挡部位名');
   await open({angle:6, round:true});
   check(S.scan.kind === 'round' && !S.pairs.length, '圆脸方向不确定，等手动定位');
   await open({angle:-13, single:true, outline:true});
@@ -130,10 +178,15 @@ f.onload = async () => {
   await open({cropped:true, angle:6});
   check(S.scan?.kind === 'eyes' && Math.abs((S.axis.a.x + S.axis.b.x)/2 - 710) < 12 &&
     !S.pairs.length && !A.summaryLines().length, '脸型被裁切时按双眼估线，不据此报告两眼相等');
+  $('[data-act="resolve"]').click();
   $('[data-act="axisVertical"]').click();
-  check(S.pairs.length === 1 && /边低/.test(A.summaryLines().join(' ')), '手动指定竖直方向后才可按眼部测点比较');
+  check(!S.pairs.length && !A.summaryLines().length && $('#confirmAxis')?.disabled, '仅拉直参考线不能解锁纠偏读数');
+  movePoint(S.axis.b, {x:710,y:480});
+  $('#confirmAxis')?.click();
+  check(S.pairs.length === 1 && /边低/.test(A.summaryLines().join(' ')), '拖红点并确认后才可按眼部测点比较');
   $('[data-act="reviewEyes"]').click();
   check(S.tab === 'measure' && S.active === 0, '可进入测量页微调眼部');
+  $('#allResults')?.click();
   $('[data-redo="0"]').click();
   S.pairs[0].p[0] = {x:621,y:351};
   A.setTab('axis');
@@ -148,9 +201,57 @@ f.onload = async () => {
   await open({blank:true});
   check(!S.pairs.length && /未找到|没找到|未识别/.test($('[data-pane="axis"]').innerText), '空图提示手动调整');
   check(!/保留之前/.test($('#hint').textContent), '换照片后不再提示上一次的识别失败');
+  // 40 mm across 400 image pixels means 50 pixels per 5 mm square.
+  // Compare rendered pixels in the photo, away from the eyes and red axis.
+  await open({angle:0, equal:true});
+  const gridButton = $('#gridToggle');
+  check(!!gridButton && gridButton.offsetWidth>0, '画面上可直接开关方格');
+  function gridSamples() {
+    A.render();
+    const context=canvas.getContext('2d'), k=canvas.width/canvas.clientWidth;
+    const rgb=context.getImageData(0,0,canvas.width,canvas.height).data;
+    return x=>{
+      const q=A.toScr({x,y:221}), i=4*(Math.floor(q.y*k)*canvas.width+Math.floor(q.x*k));
+      return rgb[i]-rgb[i+2];
+    };
+  }
+  if (gridButton) {
+    gridButton.click();
+    check(gridButton.innerText.includes('参考') && !gridButton.innerText.includes('mm'), '未标定时明确显示参考格');
+    $('#scaleOpen').click();
+    $('#sMethod [data-v="ruler"]').click();
+    $('#sMM').value='40'; $('#sMM').dispatchEvent(new w.Event('input'));
+    tapAt({x:100,y:660}); tapAt({x:500,y:660});
+    $('#applyScale').click();
+    check(gridButton.innerText.includes('5 mm') && gridButton.getAttribute('aria-pressed')==='true', '标定后每格五毫米');
+    const checkGrid = factor=>{
+      A.view.s*=factor;
+      A.view.x=canvas.clientWidth/2-540*A.view.s;
+      A.view.y=canvas.clientHeight/2-330*A.view.s;
+      const on=gridSamples();
+      gridButton.click();
+      const off=gridSamples();
+      const marks=[390,440,490,590,640,690];
+      check(marks.every(x=>off(x)-on(x)>12 && off(x+25)===on(x+25)), '加蓝线处和格子中间采样，缩放系数 '+factor);
+      gridButton.click();
+    };
+    checkGrid(1); checkGrid(1.4);
+    A.setTab('mirror');
+    check(gridButton.offsetWidth>0 && gridButton.getAttribute('aria-pressed')==='true', '镜像起稿可同时对照网格');
+    A.setTab('measure');
+    check(gridButton.offsetWidth>0 && gridButton.getAttribute('aria-pressed')==='true', '精细测量保留网格');
+    gridButton.click();
+    check(gridButton.getAttribute('aria-pressed')==='false', '网格可以关闭');
+  }
   if (location.hash) {
     await open({extra:true});
-    if (location.hash === '#review') $('[data-act="reviewEyes"]').click();
+    if (location.hash === '#multi') {
+      A.setTab('measure');
+      S.pairs.push({name:'内眼角',p:[{x:477,y:333},{x:599,y:368}]},
+        {name:'外眼角',p:[{x:398,y:318},{x:683,y:385}]},
+        {name:'眼睛最高点',p:[{x:446,y:296},{x:647,y:347}]});
+      S.active=3; A.updateInfo();
+    } else if (location.hash === '#review') $('[data-act="reviewEyes"]').click();
     else if (location.hash === '#export') A.exportImage();
     else A.setTab(location.hash.slice(1));
     A.render();

@@ -2,918 +2,164 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#18171f">
 <title>娃脸对称尺</title>
-<style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#1b1b1f;color:#eee;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;overscroll-behavior:none}
-body{display:flex;flex-direction:column;height:100vh;height:100dvh;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#top{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;background:#111}
-#top h1{font-size:16px;margin:0;flex:1;font-weight:600}
-button{font:inherit;font-size:14px;color:#eee;background:#2c2c33;border:1px solid #3a3a44;border-radius:8px;padding:7px 11px;min-height:36px;touch-action:manipulation;cursor:pointer}
-button.on{background:#ff6a88;border-color:#ff6a88;color:#fff}
-button:disabled{opacity:.35}
-button.big{flex:1;min-height:48px;font-size:16px}
-#stage{position:relative;flex:1;min-height:0;overflow:hidden}
-#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#999;font-size:15px;line-height:1.6;pointer-events:none}
-#empty b{color:#eee;font-size:18px}
-#hint{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(0,0,0,.7);padding:7px 10px;border-radius:8px;font-size:13px;line-height:1.45;pointer-events:none}
-#hint:empty{display:none}
-#panel{background:#111;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
-#tabs{display:flex;gap:4px;margin-bottom:6px;position:sticky;top:-8px;background:#111;padding-top:2px}
-#tabs button{flex:1;padding:7px 0;font-size:14px}
-.pane{display:none}.pane.show{display:block}
-.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
-.seg{gap:0;flex-wrap:nowrap}
-.seg button{flex:1;border-radius:0;margin-left:-1px;padding:7px 4px}
-.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
-.seg button:last-child{border-radius:0 8px 8px 0}
-.note{font-size:12.5px;color:#aaa;line-height:1.55;margin:4px 0}
-.chips button{padding:5px 10px;min-height:32px;font-size:13.5px}
-.chips button.done::after{content:" ✓";color:#7ee0a0}
-.chips button.on.done::after{color:#fff}
-input[type=number]{width:96px;font-size:16px;padding:6px 8px;border-radius:6px;border:1px solid #444;background:#222;color:#eee}
-input[type=range]{flex:1;min-width:120px}
-.res{border:1px solid #33333b;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:13.5px;line-height:1.55}
-.res.sel{border-color:#ffd400}
-.rh{display:flex;align-items:center;gap:6px}
-.rh b{flex:1}
-.rh button{min-height:28px;padding:2px 8px;font-size:12.5px}
-.ok{color:#7ee0a0}.warn{color:#ffb35c}.mute{color:#888}
-.sum{background:#1d1d23;border-radius:8px;padding:6px 8px;margin:6px 0;font-size:13.5px;line-height:1.6}
-#scanResult{display:flex;align-items:center;gap:8px}
-#scanInfo{flex:1}
-#scanInfo b{display:block;font-size:14px}
-#scanInfo .note{margin:2px 0 0}
-#scanResult button{flex:none}
-#axisActions button{flex:1;padding:8px 2px}
-button.accent{background:#ff8aa0;border-color:#ff8aa0;color:#28101a;font-weight:600}
-#preview{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;z-index:9}
-#preview.show{display:flex}
-#preview img{max-width:100%;max-height:78vh;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
-#preview .note{color:#ddd;font-size:14px}
-</style>
+<link rel="stylesheet" href="styles.css">
+<script defer src="symmetry.js"></script>
+<script defer src="drawing.js"></script>
+<script defer src="app.js"></script>
 </head>
 <body>
-<div id="top">
-  <h1>娃脸对称尺</h1>
-  <button id="peek" disabled>按住看原图</button>
-  <button id="fit" disabled>适应</button>
-  <button id="save" disabled>保存</button>
-</div>
-
-<div id="stage">
-  <canvas id="cv"></canvas>
-  <div id="empty"><b>先拍一张娃脸</b>在下面点「拍照」或「从相册选」</div>
-  <div id="hint"></div>
-</div>
-
-<div id="panel">
-  <div id="tabs">
-    <button data-tab="photo">照片</button>
-    <button data-tab="axis" disabled>中线</button>
-    <button data-tab="mirror" disabled>镜像</button>
-    <button data-tab="scale" disabled>比例尺</button>
-    <button data-tab="measure" disabled>测量</button>
-  </div>
-
-  <div class="pane" data-pane="photo">
-    <div class="row"><button class="big" data-act="cam">拍照</button><button class="big" data-act="lib">从相册选</button></div>
-    <div class="note">拍好自动找中线。让一张完整的娃脸占满画面，正对镜头，光线尽量均匀。要测毫米，把尺片放在娃头旁边，尽量和脸一样高。</div>
-    <div class="note">照片只在手机里处理，不会上传。</div>
-  </div>
-
-  <div class="pane" data-pane="axis">
-    <div id="scanResult" class="sum" role="status">
-      <div id="scanInfo"></div>
-      <button data-act="reviewEyes" hidden>调测点</button>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4.3"/></symbol>
+    <symbol id="album" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m4 18 4-4 2 2 5-6 6 6"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/></symbol>
+    <symbol id="line" viewBox="0 0 24 24"><circle cx="14" cy="5" r="2.5"/><circle cx="10" cy="19" r="2.5"/><path d="m13.3 7.6-2.6 8.8M4 12h3m10 0h3"/></symbol>
+    <symbol id="ruler" viewBox="0 0 24 24"><g transform="rotate(-45 12 12)"><rect x="1.5" y="7.5" width="21" height="9" rx="1.7"/><path d="M6 8v3.5M10 8v2m4-2v3.5M18 8v2"/></g></symbol>
+    <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M1.5 12h21"/></symbol>
+    <symbol id="mirror" viewBox="0 0 24 24"><path d="M12 2v20M8 5C0 5 0 19 8 19ZM16 5c8 0 8 14 0 14Z"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="m5 9 4-4M5 9l4 4M5 9h9a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="lattice" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="2"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </defs>
+</svg>
+<main id="home">
+  <div class="intro">
+    <svg class="illustration" viewBox="0 0 320 230" aria-hidden="true">
+      <defs>
+        <pattern id="graph" width="18" height="18" patternUnits="userSpaceOnUse" x="16" y="1"><path stroke="#e4c5d7" stroke-opacity=".15" fill="none" d="M18 0H0V18"/></pattern>
+        <radialGradient id="porcelain" cx=".44" cy=".32" r=".67"><stop stop-color="#fff9ee"/><stop offset=".76" stop-color="#ffe7d9"/><stop offset="1" stop-color="#e4b09f"/></radialGradient>
+        <radialGradient id="blush"><stop stop-color="#ff9086" stop-opacity=".65"/><stop offset="1" stop-color="#ffa092" stop-opacity="0"/></radialGradient>
+        <linearGradient id="iris" x2="0" y2="1"><stop stop-color="#271926"/><stop offset=".58" stop-color="#814842"/><stop offset="1" stop-color="#f3b672"/></linearGradient>
+        <path id="oval" d="M69 113C63 54 107 25 160 25s97 29 91 88c-2 22-2 48-29 64-18 11-47 23-62 23s-44-12-62-23c-27-16-27-42-29-64Z"/>
+        <clipPath id="profile"><use href="#oval"/></clipPath>
+      </defs>
+      <rect x="16" y="19" width="288" height="180" rx="24" fill="url(#graph)"/>
+      <g stroke="#fb9caf" stroke-linecap="round" stroke-width="2" fill="none"><path d="M33 64V45a8 8 0 0 1 8-8h18m202 0h18a8 8 0 0 1 8 8v19m0 92v19a8 8 0 0 1-8 8h-18m-202 0H41a8 8 0 0 1-8-8v-19"/></g>
+      <g fill="#f1c7b9"><ellipse cx="72" cy="137" rx="14" ry="19" transform="rotate(-22 72 137)"/><ellipse cx="248" cy="137" rx="14" ry="19" transform="rotate(22 248 137)"/></g>
+      <use href="#oval" fill="url(#porcelain)"/>
+      <g clip-path="url(#profile)"><ellipse cx="105" cy="153" rx="40" ry="20" fill="url(#blush)"/><ellipse cx="215" cy="153" rx="40" ry="20" fill="url(#blush)"/>
+        <rect x="160" y="20" width="100" height="185" fill="#93d3ff" opacity=".23"/>
+        <path d="M160 48H256M160 71H256M160 94H256M160 117H256M160 140H256M160 163H256M160 186H256M183 25V200M206 25V200M229 25V200" stroke="#759dcc" opacity=".28" stroke-width=".75"/>
+      </g>
+      <path d="M86 119Q110 90 137 117Q144 140 114 140Q90 140 86 119" fill="#fff9f8"/>
+      <ellipse cx="114" cy="121" rx="17.5" ry="19" fill="url(#iris)"/>
+      <ellipse cx="115" cy="119" rx="10" ry="12.5" fill="#3b2431"/>
+      <path d="M84 113q8 5 14 2M91 105l7 6m-8 11q23-36 48-4" stroke="#452836" fill="none" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M93 132q16 15 38 4m-35-44q16-13 35-4" stroke="#985644" fill="none" stroke-width="2.3" stroke-linecap="round"/>
+      <g fill="white"><circle cx="107" cy="114" r="5"/><circle cx="123" cy="127" r="2.8"/><circle cx="109" cy="133" r="1.5"/></g>
+      <path d="M151 167q5 1 9-2q4 3 9 2M157 150q3 2 6 0" stroke-linecap="round" stroke-width="2.4" fill="none" stroke="#c57368"/>
+      <g stroke="#4a83bc" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M182 118Q207 82 230 122M231 115l6-2m-16-2 7-6"/><path d="M189 88q19-9 35 4m-36 44q22 11 39-4" stroke-dasharray="4 4"/><ellipse cx="206" cy="121" rx="17.5" ry="19" stroke-dasharray="4 4"/><path d="M206 111v20m-10-10h20" stroke-width="1.4"/></g>
+      <path d="M36 121H284" stroke="#6ea3d3" stroke-dasharray="4 5" opacity=".7"/>
+      <path d="M160 12V218" stroke="#f15d82" stroke-dasharray="5 4" stroke-width="1.7"/>
+      <g stroke="#fb9caf" stroke-width="2" fill="#211f2a"><circle cx="160" cy="13" r="5"/><circle cx="160" cy="217" r="5"/></g>
+      <path d="M264 67q1 10 10 11q-9 1-10 11q-1-10-10-11q9-1 10-11M58 70q1 7 7 8q-6 1-7 8q-1-7-7-8q6-1 7-8" fill="#ffe2a0"/>
+    </svg>
+    <h1>娃脸对称尺</h1>
+    <p>对照镜像画另一只眼，或检查两边的差异</p>
+    <div class="pick">
+      <button class="primary" data-act="cam"><svg><use href="#camera"/></svg>拍照</button>
+      <button data-act="lib"><svg><use href="#album"/></svg>从相册选</button>
     </div>
-    <div class="row" id="axisActions"><button class="accent" data-act="scan">自动识别</button><button data-act="diff" aria-pressed="false" disabled>标差异</button><button data-act="axisVertical">拉直</button><button data-act="axisReset">重置中线</button></div>
+    <p class="tip">正对镜头，拍全脸颊和下巴，尽量均匀打光</p>
   </div>
+  <div class="private"><svg><use href="#lock"/></svg>照片仅在本机处理，不会上传</div>
+</main>
 
-  <div class="pane" data-pane="mirror">
-    <div class="row"><button id="mOn">镜像：开</button></div>
-    <div class="row"><span>浓度</span><input type="range" id="mAlpha" min="0.1" max="1" step="0.05"></div>
-    <div class="note">画面左半边翻过来变成蓝色线条叠在右边。蓝线和原来的线重合就是对称，错开多少就偏多少。起稿时可以照着蓝线画另一只眼。</div>
+<main id="editor" hidden>
+  <header id="top">
+    <button data-dialog="changePhoto"><svg><use href="#album"/></svg>换照片</button>
+    <button id="peek"><svg><use href="#eye"/></svg>按住看原图</button>
+    <button id="save" class="primary"><svg><use href="#down"/></svg>保存</button>
+  </header>
+  <div id="stage">
+    <canvas id="cv" aria-label="娃脸对照图，可拖动和双指缩放"></canvas>
+    <div id="tools">
+      <button id="axisOpen"><svg><use href="#line"/></svg>调整中线</button>
+      <button id="scaleOpen"><svg><use href="#ruler"/></svg><span>设比例尺</span></button>
+      <button id="gridToggle" aria-pressed="false"><svg><use href="#lattice"/></svg><span>网格</span></button>
+      <button id="fit" class="icon" aria-label="适应画面"><svg><use href="#expand"/></svg></button>
+    </div>
+    <div id="hint" role="status"></div>
   </div>
+  <section id="panel">
+    <div class="pane" data-pane="axis">
+      <div id="scanResult" class="row">
+        <div id="scanInfo" aria-live="polite"></div>
+        <button data-act="reviewEyes" hidden>调测点</button>
+        <button data-act="resolve" class="primary" hidden>校正中线</button>
+        <button data-act="draft" class="primary" hidden>去镜像</button>
+      </div>
+      <div class="row" id="axisActions">
+        <button data-act="diff" aria-pressed="false"><i></i>标差异</button>
+        <span class="note" id="diffNote"></span>
+        <button data-act="scan" class="flat"><svg><use href="#scan"/></svg>重新识别</button>
+      </div>
+    </div>
+    <div class="pane" data-pane="mirror">
+      <div class="row"><button id="mOn" role="switch"><svg><use href="#mirror"/></svg>镜像<i></i></button><span class="note">左边的线条翻到右边，照着蓝线起稿</span></div>
+      <label class="row range">浓度<input type="range" id="mAlpha" min="0.1" max="1" step="0.05"><output id="opacity"></output></label>
+    </div>
+    <div class="pane" data-pane="measure">
+      <div class="row">
+        <div id="chips" aria-label="左右滑动选择部位"></div>
+        <button class="icon" data-dialog="features" aria-label="全部部位与自定义"><svg><use href="#grid"/></svg></button>
+      </div>
+      <div class="row">
+        <div id="activeResult" aria-live="polite"></div>
+        <button id="allResults" data-dialog="report">全部结果</button>
+      </div>
+    </div>
+    <div class="pane" data-pane="align">
+      <div class="row toolbar"><button class="flat" data-act="cancel">取消</button><b>校正中线</b><button id="confirmAxis" class="primary">确认中线</button></div>
+      <div class="row"><button data-act="axisVertical">拉直</button><button data-act="axisReset">重置中线</button><span class="note">拖红点对准眉心和下巴</span></div>
+    </div>
+    <div class="pane" data-pane="scale">
+      <div class="row toolbar"><button class="flat" data-act="cancel">取消</button><b>设置比例尺</b><button id="applyScale" class="primary">确认比例尺</button></div>
+      <div class="row">
+        <div class="seg" id="sMethod"><button data-v="ruler">尺片</button><button data-v="face">脸宽</button></div>
+        <label class="distance"><span id="sLabel">距离</span><input type="number" id="sMM" inputmode="decimal" step="any" min="0"> mm</label>
+      </div>
+      <div class="row"><span class="note" id="sInfo" aria-live="polite"></span><button data-act="pixels" class="flat">用像素</button></div>
+    </div>
+    <nav id="tabs" aria-label="工具">
+      <button data-tab="axis"><svg><use href="#scan"/></svg>自动检查</button>
+      <button data-tab="mirror"><svg><use href="#mirror"/></svg>镜像</button>
+      <button data-tab="measure"><svg><use href="#cross"/></svg>精细测量</button>
+    </nav>
+  </section>
+</main>
 
-  <div class="pane" data-pane="scale">
-    <div class="row seg" id="sMethod"><button data-v="ruler">用尺片</button><button data-v="face">用脸宽</button></div>
-    <div class="note" id="sNote"></div>
-    <div class="row"><span id="sLabel">两点距离</span><input type="number" id="sMM" inputmode="decimal" step="0.1" min="0"><span>mm</span><button id="applyScale" class="accent">确认比例尺</button></div>
-    <div class="note" id="sInfo"></div>
-  </div>
-
-  <div class="pane" data-pane="measure">
-    <div class="row chips" id="chips"></div>
-    <div id="results"></div>
-    <div class="row"><button data-act="clearPairs">清空所有点</button></div>
-    <div class="note">先选部位，再在照片上点左右两侧对应的位置（先点哪侧都行）。点放好后可以拖动微调。「左」「右」指照片画面的左右。</div>
-  </div>
-</div>
-
-<div id="preview">
+<dialog id="changePhoto">
+  <div class="toolbar"><h2>换一张照片</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+  <p class="note">换照片会清除当前测点和比例尺。需要保留时，请先保存图片。</p>
+  <div class="pick"><button class="primary" data-act="cam"><svg><use href="#camera"/></svg>拍照</button><button data-act="lib"><svg><use href="#album"/></svg>从相册选</button></div>
+</dialog>
+<dialog id="features">
+  <div class="toolbar"><h2>选择测量部位</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+  <div id="parts"></div>
+</dialog>
+<dialog id="report">
+  <div class="toolbar"><h2>全部测量结果</h2><button class="icon" data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+  <div id="results"></div>
+  <button class="wide" data-act="clearPairs">清空所有点</button>
+</dialog>
+<dialog id="preview">
+  <div class="toolbar"><h2>保存图片</h2><button id="pvClose" class="icon" data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+  <div class="seg"><button id="currentView">当前视野</button><button id="fullImage">完整照片</button></div>
   <img id="pvImg" alt="对称检查结果">
-  <div class="note">长按图片保存到相册</div>
-  <div class="row"><button id="pvShare" hidden>分享</button><button id="pvClose">关闭</button></div>
-</div>
-
+  <p class="note">长按图片保存到相册</p>
+  <div class="row"><button id="pvShare" hidden>分享</button><a class="primary" id="download" download="娃脸对称检查.jpg">下载图片</a></div>
+</dialog>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fileLib" accept="image/*" hidden>
-
-<script src="symmetry.js"></script>
-<script>
-(() => {
-'use strict';
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const cv = $('#cv'), ctx = cv.getContext('2d');
-const stage = $('#stage');
-const MAX_SIDE = 2400;
-const PRESETS = ['内眼角', '外眼角', '眼睛最高点', '眼睛最低点', '瞳孔中心', '眉头', '眉尾', '嘴角'];
-const STORE = 'dollsym.v1';
-
-let dpr = 1, W = 0, H = 0;
-let src = null, tinted = null;
-const view = { s: 1, x: 0, y: 0 };
-const S = {
-  tab: 'photo',
-  scan: {kind:'none'},
-  diff: false,
-  axis: { a: { x: 0, y: 0 }, b: { x: 0, y: 1 } },
-  mirror: { on: true, dir: 'L2R', mode: 'line', alpha: 0.75 },
-  scale: { method: 'ruler', ruler: { p1: null, p2: null, mm: 40 }, face: { p1: null, p2: null, mm: '' } },
-  pairs: [],
-  active: -1,
-  peek: false,
-};
-
-try {
-  const o = JSON.parse(localStorage.getItem(STORE) || '{}');
-  if (o.mirror) {
-    if (typeof o.mirror.on === 'boolean') S.mirror.on = o.mirror.on;
-    if (o.mirror.alpha > 0) S.mirror.alpha = o.mirror.alpha;
-  }
-  if (o.method) S.scale.method = o.method;
-  if (o.rulerMM) S.scale.ruler.mm = o.rulerMM;
-  if (o.faceMM) S.scale.face.mm = o.faceMM;
-} catch (e) {}
-function saveSettings() {
-  try {
-    localStorage.setItem(STORE, JSON.stringify({
-      mirror: S.mirror, method: S.scale.method, rulerMM: S.scale.ruler.mm, faceMM: S.scale.face.mm,
-    }));
-  } catch (e) {}
-}
-
-// ---------- geometry ----------
-const add = (p, q) => ({ x: p.x + q.x, y: p.y + q.y });
-const sub = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
-const mul = (p, k) => ({ x: p.x * k, y: p.y * k });
-const dot = (p, q) => p.x * q.x + p.y * q.y;
-const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const toImg = p => ({ x: (p.x - view.x) / view.s, y: (p.y - view.y) / view.s });
-const toScr = p => ({ x: p.x * view.s + view.x, y: p.y * view.s + view.y });
-
-// d 沿中线向下，n 指向画面右侧
-function axisGeom() {
-  const { a, b } = S.axis;
-  let dx = b.x - a.x, dy = b.y - a.y;
-  const L = Math.hypot(dx, dy) || 1;
-  dx /= L; dy /= L;
-  if (dy < 0) { dx = -dx; dy = -dy; }
-  return { a, d: { x: dx, y: dy }, n: { x: dy, y: -dx } };
-}
-function local(p, g) { const v = sub(p, g.a); return { x: dot(v, g.n), y: dot(v, g.d) }; }
-function reflect(p, g) { const k = dot(sub(p, g.a), g.n); return sub(p, mul(g.n, 2 * k)); }
-
-function mmPerPx() {
-  const c = S.scale[S.scale.method];
-  const mm = parseFloat(c.mm);
-  if (!c.confirmed || !c.p1 || !c.p2 || !(mm > 0)) return null;
-  const d = dist(c.p1, c.p2);
-  return d > 1 ? mm / d : null;
-}
-function fmt(px) {
-  const k = mmPerPx();
-  return k ? (px * k).toFixed(2) + ' mm' : px.toFixed(1) + ' 像素';
-}
-function threshold() { const k = mmPerPx(); return k ? 0.1 / k : 2; }
-
-// 返回一对点按画面左右分好的结果
-function sides(pr, g) {
-  if (!pr || !pr.p[0] || !pr.p[1]) return null;
-  const u0 = local(pr.p[0], g), u1 = local(pr.p[1], g);
-  if (u0.x * u1.x >= 0) return { bad: true };
-  return u0.x < u1.x
-    ? { L: pr.p[0], R: pr.p[1], lL: u0, lR: u1 }
-    : { L: pr.p[1], R: pr.p[0], lL: u1, lR: u0 };
-}
-function pairText(pr, g) {
-  const s = sides(pr, g);
-  if (!s) return null;
-  if (s.bad) return { bad: true };
-  const th = threshold();
-  const dy = s.lL.y - s.lR.y;
-  const dx = -s.lL.x - s.lR.x;
-  const h = Math.abs(dy) < th
-    ? { t: pr.auto ? '高度接近' : '高度一致', ok: true }
-    : { t: (dy > 0 ? '左边低 ' : '右边低 ') + fmt(Math.abs(dy)), ok: false };
-  const c = Math.abs(dx) < th
-    ? { t: pr.auto ? '距中线接近' : '离中线一致', ok: true }
-    : { t: (dx > 0 ? '左边离中线远 ' : '右边离中线远 ') + fmt(Math.abs(dx)), ok: false };
-  return { h, c };
-}
-function derived(g) {
-  const out = [];
-  const find = n => S.pairs.find(p => p.name === n);
-  const cmp = (label, vL, vR) => {
-    const th = threshold();
-    const d = vL - vR;
-    const tail = Math.abs(d) < th ? '一致' : (d > 0 ? '左边大 ' : '右边大 ') + fmt(Math.abs(d));
-    out.push({ t: `${label}：左 ${fmt(vL)} / 右 ${fmt(vR)}，${tail}`, ok: Math.abs(d) < th });
-  };
-  const inn = sides(find('内眼角'), g), outr = sides(find('外眼角'), g);
-  if (inn && outr && !inn.bad && !outr.bad) cmp('眼宽', dist(inn.L, outr.L), dist(inn.R, outr.R));
-  const top = sides(find('眼睛最高点'), g), bot = sides(find('眼睛最低点'), g);
-  if (top && bot && !top.bad && !bot.bad) cmp('眼高', Math.abs(bot.lL.y - top.lL.y), Math.abs(bot.lR.y - top.lR.y));
-  if (inn && !inn.bad) out.push({ t: `两内眼角间距：${fmt(dist(inn.L, inn.R))}`, info: true });
-  return out;
-}
-
-// ---------- drawing ----------
-function line(c, p, q) { c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); }
-
-function drawMirror(c) {
-  const g = axisGeom(), w = src.width, h = src.height, B = 2 * (w + h);
-  const side = S.mirror.dir === 'L2R' ? 1 : -1;
-  c.save();
-  const p0 = add(g.a, mul(g.d, -B)), p1 = add(g.a, mul(g.d, B)), off = mul(g.n, side * B);
-  c.beginPath();
-  c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y);
-  c.lineTo(p1.x + off.x, p1.y + off.y); c.lineTo(p0.x + off.x, p0.y + off.y);
-  c.closePath();
-  c.clip();
-  const n = g.n, an = dot(g.a, n);
-  c.transform(1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.y, 1 - 2 * n.y * n.y, 2 * an * n.x, 2 * an * n.y);
-  const m = S.mirror.mode;
-  if (m === 'diff') {
-    c.globalCompositeOperation = 'difference';
-    c.drawImage(src, 0, 0);
-  } else if (m === 'line') {
-    c.globalCompositeOperation = 'multiply';
-    c.globalAlpha = S.mirror.alpha;
-    c.drawImage(tinted, 0, 0);
-  } else {
-    c.globalAlpha = S.mirror.alpha;
-    c.drawImage(src, 0, 0);
-  }
-  c.restore();
-}
-
-function label(c, k, p, text, color) {
-  c.font = `${12 / k}px -apple-system,"PingFang SC",sans-serif`;
-  c.lineWidth = 3 / k; c.strokeStyle = 'rgba(0,0,0,.75)'; c.fillStyle = color;
-  c.strokeText(text, p.x, p.y); c.fillText(text, p.x, p.y);
-}
-function handle(c, k, p, text, color) {
-  c.beginPath(); c.arc(p.x, p.y, 11 / k, 0, Math.PI * 2);
-  c.fillStyle = color + '33'; c.fill();
-  c.lineWidth = 2 / k; c.strokeStyle = color; c.stroke();
-  c.beginPath(); c.arc(p.x, p.y, 1.6 / k, 0, Math.PI * 2); c.fillStyle = color; c.fill();
-  if (text) label(c, k, { x: p.x + 14 / k, y: p.y - 10 / k }, text, color);
-}
-function marker(c, k, p, color) {
-  c.lineWidth = 1.6 / k; c.strokeStyle = color;
-  c.beginPath(); c.arc(p.x, p.y, 6 / k, 0, Math.PI * 2); c.stroke();
-  line(c, { x: p.x - 10 / k, y: p.y }, { x: p.x + 10 / k, y: p.y });
-  line(c, { x: p.x, y: p.y - 10 / k }, { x: p.x, y: p.y + 10 / k });
-}
-function ghost(c, k, p) {
-  c.lineWidth = 1.6 / k; c.strokeStyle = '#39a0ff'; c.setLineDash([3 / k, 3 / k]);
-  c.beginPath(); c.arc(p.x, p.y, 7 / k, 0, Math.PI * 2); c.stroke();
-  c.setLineDash([]);
-  c.beginPath(); c.arc(p.x, p.y, 1.5 / k, 0, Math.PI * 2); c.fillStyle = '#39a0ff'; c.fill();
-}
-
-// 点上方居中的带底色名字，切换部位后也能认出每个点
-function tag(c, k, p, text, color) {
-  const fs = 12 / k, padX = 4 / k, h = 17 / k;
-  c.font = `${fs}px -apple-system,"PingFang SC",sans-serif`;
-  const w = c.measureText(text).width + padX * 2;
-  const x = p.x - w / 2, y = p.y - 13 / k - h;
-  c.fillStyle = 'rgba(0,0,0,.62)';
-  c.beginPath();
-  if (c.roundRect) c.roundRect(x, y, w, h, 4 / k); else c.rect(x, y, w, h);
-  c.fill();
-  c.fillStyle = color;
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, p.x, y + h / 2);
-  c.textAlign = 'start'; c.textBaseline = 'alphabetic';
-}
-
-function drawPairs(c, k, g, B, sel) {
-  S.pairs.forEach((pr, i) => {
-    const active = sel && i === S.active;
-    const color = active ? '#ffd400' : '#ffffff';
-    pr.p.forEach(p => {
-      if (!p) return;
-      if (active) {
-        c.lineWidth = 1 / k; c.strokeStyle = 'rgba(255,212,0,.55)';
-        line(c, add(p, mul(g.n, -B)), add(p, mul(g.n, B)));
-      }
-      ghost(c, k, reflect(p, g));
-      marker(c, k, p, color);
-    });
-  });
-  // 名字最后画，不被别的点的十字线盖住；当前部位画在最上层
-  const order = S.pairs.map((pr, i) => i).filter(i => !(sel && i === S.active));
-  if (sel && S.pairs[S.active]) order.push(S.active);
-  order.forEach(i => {
-    const pr = S.pairs[i], color = sel && i === S.active ? '#ffd400' : '#ffffff';
-    pr.p.forEach(p => { if (p) tag(c, k, p, pr.name, color); });
-  });
-}
-
-function eyePoints() {
-  const pair = S.pairs.find(p => p.name === EYE_LABEL);
-  return pair ? pair.p : needsAlignment() ? S.scan.eyes : null;
-}
-let overlay = null;
-function showDiff() {
-  return S.tab === 'axis' && S.diff && eyePoints()?.every(Boolean);
-}
-function drawDiff(c, g) {
-  if (drag && drag.type === 'handle') return;
-  const points = eyePoints();
-  const key = JSON.stringify([S.axis,points]);
-  if (!overlay || overlay.key !== key) {
-    overlay = {key, layer:DollSymmetry.differences(src,g,points)};
-  }
-  if (!overlay.layer) return;
-  const {canvas,cx,cy,s,top} = overlay.layer;
-  c.save();
-  c.transform(g.n.x/s,g.n.y/s,g.d.x/s,g.d.y/s,cx,cy);
-  c.drawImage(canvas,-canvas.width/2,-top);
-  c.restore();
-}
-
-function drawScene(c, k, o) {
-  const w = src.width, h = src.height, B = 2 * (w + h);
-  c.drawImage(src, 0, 0);
-  if (S.peek) return;
-  const g = axisGeom();
-  c.save();
-  c.beginPath(); c.rect(0, 0, w, h); c.clip();
-  if (showDiff()) drawDiff(c,g);
-  else if (S.mirror.on && S.tab !== 'scale') drawMirror(c);
-  c.strokeStyle = '#ff4d6d'; c.lineWidth = 1.5 / k; c.setLineDash([8 / k, 5 / k]);
-  line(c, add(g.a, mul(g.d, -B)), add(g.a, mul(g.d, B)));
-  c.setLineDash([]);
-  if (o.marks) drawPairs(c, k, g, B, o.sel);
-  if (o.axisHandles) {
-    const points = eyePoints();
-    if (points) for (const p of points) {
-      if (p) marker(c, k, p, '#ffd400');
-    }
-  }
-  c.restore();
-  if (o.scaleMarks) {
-    const sc = S.scale[S.scale.method];
-    c.strokeStyle = '#3ddc84'; c.lineWidth = 1.5 / k;
-    line(c, sc.p1, sc.p2);
-    handle(c, k, sc.p1, '', '#3ddc84');
-    handle(c, k, sc.p2, '', '#3ddc84');
-    const mm = parseFloat(sc.mm);
-    const mid = mul(add(sc.p1, sc.p2), 0.5);
-    label(c, k, { x: mid.x + 6 / k, y: mid.y - 8 / k }, mm > 0 ? mm + ' mm' : '填距离', '#3ddc84');
-  }
-  if (o.axisHandles) {
-    handle(c, k, S.axis.a, '上', '#ff4d6d');
-    handle(c, k, S.axis.b, '下', '#ff4d6d');
-  }
-}
-
-function sceneOpts() {
-  return { marks: S.tab === 'measure', sel: true, scaleMarks: S.tab === 'scale', axisHandles: S.tab === 'axis' };
-}
-
-function drawLoupe(p) {
-  const R = 62, Z = Math.max(view.s * 3, 1.2);
-  const sp = toScr(p);
-  const cx = sp.x < W / 2 ? W - R - 10 : R + 10, cy = R + 10;
-  ctx.save();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
-  ctx.fillStyle = '#000'; ctx.fill(); ctx.clip();
-  ctx.setTransform(dpr * Z, 0, 0, dpr * Z, dpr * (cx - p.x * Z), dpr * (cy - p.y * Z));
-  drawScene(ctx, Z, sceneOpts());
-  ctx.restore();
-  ctx.save();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-  ctx.restore();
-}
-
-function render() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#1b1b1f'; ctx.fillRect(0, 0, cv.width, cv.height);
-  if (!src) return;
-  ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
-  ctx.imageSmoothingQuality = 'high';
-  drawScene(ctx, view.s, sceneOpts());
-  if (drag && drag.type === 'handle') drawLoupe(drag.p);
-}
-let raf = 0;
-function requestRender() {
-  if (raf) return;
-  raf = requestAnimationFrame(() => { raf = 0; render(); });
-}
-
-function resize() {
-  const r = stage.getBoundingClientRect();
-  const ratio = Math.min(window.devicePixelRatio || 1, 3);
-  if (r.width === W && r.height === H && ratio === dpr) return;
-  if (src) { view.x += (r.width-W)/2; view.y += (r.height-H)/2; }
-  dpr = ratio;
-  W = r.width; H = r.height;
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  requestRender();
-}
-function fit() {
-  if (!src) return;
-  const room = Math.max(40,H - $('#hint').offsetHeight - 10);
-  const s = Math.min(W / src.width, room / src.height) * 0.96;
-  view.s = s; view.x = (W - src.width * s) / 2; view.y = (room - src.height * s) / 2;
-  requestRender();
-}
-new ResizeObserver(resize).observe(stage);
-
-// ---------- image loading ----------
-function loadImage(url, revoke) {
-  const img = new Image();
-  img.onload = () => {
-    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
-    src = document.createElement('canvas'); src.width = w; src.height = h;
-    src.getContext('2d').drawImage(img, 0, 0, w, h);
-    tinted = document.createElement('canvas'); tinted.width = w; tinted.height = h;
-    const t = tinted.getContext('2d');
-    // 用 screen 把深色线条染成蓝色，浅色皮肤基本不变
-    t.drawImage(src, 0, 0);
-    t.globalCompositeOperation = 'screen';
-    t.fillStyle = 'rgb(0,140,255)'; t.fillRect(0, 0, w, h);
-    if (revoke) URL.revokeObjectURL(url);
-    resetPoints();
-    $('#empty').style.display = 'none';
-    $$('#tabs button, #top button').forEach(b => { b.disabled = false; });
-    autoDetect(true);
-    setTab('axis');
-    fit();
-    const area = S.scan.area;
-    if (area) {
-      const [a,b] = area;
-      const zoom = Math.min(W / (b.x-a.x), (H-50) / (b.y-a.y)) * .88;
-      if (zoom > view.s * 1.15) {
-        view.s = zoom;
-        const center = (space, length, mid) => {
-          const margin = space - length*zoom;
-          return margin >= 0 ? margin/2 : clamp(space/2-mid*zoom, margin-12, 12);
-        };
-        view.x = center(W, w, (a.x+b.x)/2);
-        view.y = center(H-40, h, (a.y+b.y)/2);
-      }
-    }
-  };
-  img.onerror = () => alert('图片读取失败，换一张试试。');
-  img.src = url;
-}
-function resetPoints() {
-  const w = src.width, h = src.height;
-  S.axis = { a: { x: w / 2, y: h * 0.25 }, b: { x: w / 2, y: h * 0.75 } };
-  S.scale.ruler.p1 = { x: w * 0.3, y: h * 0.88 }; S.scale.ruler.p2 = { x: w * 0.7, y: h * 0.88 };
-  S.scale.face.p1 = { x: w * 0.2, y: h * 0.5 }; S.scale.face.p2 = { x: w * 0.8, y: h * 0.5 };
-  S.scale.face.confirmed = S.scale.ruler.confirmed = false;
-  S.diff = false; overlay = null; beforeScale = null;
-  clearTimeout(flashTimer); flashTimer = 0;
-  S.pairs = []; S.active = -1;
-  updateInfo();
-}
-['#fileCam', '#fileLib'].forEach(id => {
-  $(id).addEventListener('change', e => {
-    const f = e.target.files && e.target.files[0];
-    if (f) loadImage(URL.createObjectURL(f), true);
-    e.target.value = '';
-  });
-});
-
-// ---------- automatic alignment ----------
-const EYE_LABEL = '眼部中心';
-function needsAlignment() {
-  return S.scan.kind === 'eyes' || S.scan.kind === 'round';
-}
-function addEyePair() {
-  if (!S.scan.eyes || needsAlignment() || S.pairs.some(p => p.name === EYE_LABEL)) return;
-  S.pairs.push({name:EYE_LABEL, p:S.scan.eyes.map(p => ({...p})), auto:true});
-}
-function autoDetect(initial) {
-  const w = src.width, h = src.height;
-  const a = initial ? {x:0, y:0} : toImg({x:0, y:0});
-  const b = initial ? {x:w, y:h} : toImg({x:W, y:H});
-  const x = Math.max(0, a.x), y = Math.max(0, a.y);
-  const box = {x,y,w:Math.min(w, b.x)-x,h:Math.min(h, b.y)-y};
-  let scan;
-  try {
-    if (box.w >= 48 && box.h >= 48) scan = DollSymmetry.detect(src, box);
-  } catch (e) {
-    console.warn('自动识别不可用', e);
-  }
-  if (scan) {
-    S.axis = scan.axis;
-    S.scan = scan;
-    // A user-corrected pair belongs to the user, even on a fresh scan.
-    const old = S.pairs.findIndex(p => p.auto);
-    if (old >= 0) removePair(old);
-    addEyePair();
-    S.diff = !!scan.eyes;
-  } else if (initial) {
-    S.scan = {kind:'none'};
-  } else {
-    flashHint('未找到完整轮廓，已保留之前的中线。');
-  }
-}
-function updateScan() {
-  const kind = S.scan.kind;
-  const button = $('[data-act="diff"]');
-  button.disabled = !eyePoints()?.every(Boolean);
-  const enabled = S.diff && !button.disabled;
-  button.classList.toggle('on',enabled);
-  button.setAttribute('aria-pressed',String(enabled));
-  const info = {
-    outline:['已按脸型估出中线','没有找到成对的眼睛。可对照蓝色镜像起稿，或在「测量」里点选部位。'],
-    eyes:['只按双眼估了中线','没看清完整脸型。请拖红点校正中线，再比较两眼高低。'],
-    round:['脸型较圆，方向待确认','暂按竖直方向估线，请拖红点对准眉心和下巴。'],
-    none:['未找到清晰的娃脸','放大到只剩一张完整的脸，再点「自动识别」，或手动拖红点。'],
-    manual:['已手动定位','镜像和测量会跟随这条中线。'],
-  };
-  const pair = S.pairs.find(p => p.name === EYE_LABEL);
-  const r = pair && !needsAlignment() && pairText(pair, axisGeom());
-  const show = r && !r.bad;
-  $('[data-act="reviewEyes"]').hidden = !show;
-  if (show) {
-    const title = kind === 'outline' ? '按脸型估线' : '手动中线';
-    const value = v => '<span class="' + (v.ok ? 'ok' : 'warn') + '">' + v.t + '</span>';
-    $('#scanInfo').innerHTML = '<b>' + title + ' · ' + EYE_LABEL + (pair.auto ? '估算' : '') +
-      '</b>' + value(r.h) + '　' + value(r.c);
-  } else {
-    const [title, detail] = info[kind];
-    $('#scanInfo').innerHTML = '<b>' + title + '</b><div class="note">' +
-      (kind === 'outline' && S.scan.eyes ? '请在「测量」里补齐或调整眼部测点。' : detail) + '</div>';
-  }
-}
-
-// ---------- pointer interaction ----------
-const ptrs = new Map();
-let drag = null, pinch = null, tap = null;
-const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-const midpt = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-
-function handlesForTab() {
-  if (S.tab === 'axis') return [S.axis.a, S.axis.b];
-  if (S.tab === 'scale') { const c = S.scale[S.scale.method]; return [c.p1, c.p2]; }
-  if (S.tab === 'measure') return S.pairs.flatMap(pr => pr.p.filter(Boolean));
-  return [];
-}
-function hit(p) {
-  let best = null, bd = 30;
-  for (const q of handlesForTab()) {
-    const s = toScr(q), d = Math.hypot(s.x - p.x, s.y - p.y);
-    if (d < bd) { bd = d; best = q; }
-  }
-  return best;
-}
-
-cv.addEventListener('pointerdown', e => {
-  if (!src) return;
-  cv.setPointerCapture(e.pointerId);
-  const p = pos(e);
-  ptrs.set(e.pointerId, p);
-  if (ptrs.size === 1) {
-    const h = hit(p);
-    drag = h ? { type: 'handle', p: h, last: p } : { type: 'pan', last: p };
-    tap = { x: p.x, y: p.y, t: performance.now(), id: e.pointerId, handle: h };
-  } else if (ptrs.size === 2) {
-    const [a, b] = [...ptrs.values()];
-    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, m: midpt(a, b), s: view.s, x: view.x, y: view.y };
-    drag = null; tap = null;
-  }
-  requestRender();
-});
-cv.addEventListener('pointermove', e => {
-  if (!ptrs.has(e.pointerId)) return;
-  const p = pos(e);
-  ptrs.set(e.pointerId, p);
-  if (pinch && ptrs.size >= 2) {
-    const [a, b] = [...ptrs.values()];
-    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, m = midpt(a, b);
-    const s = clamp(pinch.s * d / pinch.d, 0.02, 60);
-    const ix = (pinch.m.x - pinch.x) / pinch.s, iy = (pinch.m.y - pinch.y) / pinch.s;
-    view.s = s; view.x = m.x - ix * s; view.y = m.y - iy * s;
-  } else if (drag) {
-    const dx = p.x - drag.last.x, dy = p.y - drag.last.y;
-    drag.last = p;
-    if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) tap = null;
-    if (drag.type === 'handle') {
-      drag.p.x += dx / view.s; drag.p.y += dy / view.s;
-      if (S.tab === 'axis' && (dx || dy)) {
-        const pending = needsAlignment();
-        S.scan.kind = 'manual';
-        if (pending) addEyePair();
-      }
-      if (S.tab === 'measure' && (dx || dy)) {
-        const pair = S.pairs.find(p => p.p.includes(drag.p));
-        if (pair) pair.auto = false;
-      }
-    }
-    else { view.x += dx; view.y += dy; }
-  }
-  requestRender();
-});
-function endPointer(e, cancelled) {
-  if (!ptrs.has(e.pointerId)) return;
-  ptrs.delete(e.pointerId);
-  if (!cancelled && tap && tap.id === e.pointerId && performance.now() - tap.t < 500) onTap(tap);
-  tap = null;
-  if (ptrs.size < 2) pinch = null;
-  if (ptrs.size === 1) drag = { type: 'pan', last: [...ptrs.values()][0] };
-  else if (ptrs.size === 0) drag = null;
-  updateInfo();
-  requestRender();
-}
-cv.addEventListener('pointerup', e => endPointer(e, false));
-cv.addEventListener('pointercancel', e => endPointer(e, true));
-cv.addEventListener('wheel', e => {
-  if (!src) return;
-  e.preventDefault();
-  const p = pos(e);
-  const s = clamp(view.s * Math.exp(-e.deltaY * 0.0015), 0.02, 60);
-  const ix = (p.x - view.x) / view.s, iy = (p.y - view.y) / view.s;
-  view.s = s; view.x = p.x - ix * s; view.y = p.y - iy * s;
-  requestRender();
-}, { passive: false });
-
-function onTap(t) {
-  if (S.tab !== 'measure') return;
-  if (t.handle) {
-    const i = S.pairs.findIndex(pr => pr.p.includes(t.handle));
-    if (i >= 0) { S.active = i; updateInfo(); updateHint(); }
-    return;
-  }
-  const pr = S.pairs[S.active];
-  if (!pr) { flashHint('先在下面选一个要测的部位'); return; }
-  const slot = pr.p.indexOf(null);
-  if (slot < 0) { flashHint(`「${pr.name}」已经放好了，可以拖动微调；要重新放就点「重放」`); return; }
-  pr.p[slot] = toImg(t);
-  updateInfo(); updateHint();
-}
-
-// ---------- panels ----------
-let beforeScale = null;
-function setTab(t) {
-  const old = S.tab;
-  if (src && old !== 'scale' && t === 'scale') beforeScale = {...view,W,H};
-  S.tab = t;
-  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $$('.pane').forEach(p => p.classList.toggle('show', p.dataset.pane === t));
-  $('#panel').scrollTop = 0;
-  updateInfo(); updateHint();
-  resize();
-  if (src && old !== t) {
-    if (t === 'scale') fit();
-    else if (old === 'scale' && beforeScale) {
-      view.s = beforeScale.s;
-      view.x = beforeScale.x + (W-beforeScale.W)/2;
-      view.y = beforeScale.y + (H-beforeScale.H)/2;
-      beforeScale = null;
-    }
-  }
-  requestRender();
-}
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) setTab(b.dataset.tab); });
-
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act]');
-  if (!b) return;
-  const act = b.dataset.act;
-  if (act === 'cam') $('#fileCam').click();
-  else if (act === 'lib') $('#fileLib').click();
-  else if (act === 'scan') autoDetect(false);
-  else if (act === 'diff') S.diff = !S.diff;
-  else if (act === 'reviewEyes') { selectPair(EYE_LABEL); setTab('measure'); }
-  else if (act === 'axisReset') {
-    const w = src.width, h = src.height;
-    S.axis = { a: { x: w / 2, y: h * 0.25 }, b: { x: w / 2, y: h * 0.75 } };
-    if (!needsAlignment()) S.scan.kind = 'manual';
-    fit();
-  }
-  else if (act === 'axisVertical') {
-    const pending = needsAlignment();
-    S.scan.kind = 'manual'; S.axis.b.x = S.axis.a.x;
-    if (pending) addEyePair();
-  }
-  else if (act === 'clearPairs') { if (S.pairs.length && confirm('清空所有测量点？')) { S.pairs = []; S.active = -1; } }
-  updateInfo(); updateHint(); requestRender();
-});
-
-function syncMirrorUI() {
-  const m = S.mirror;
-  $('#mOn').textContent = '镜像：' + (m.on ? '开' : '关');
-  $('#mOn').classList.toggle('on', m.on);
-  $('#mAlpha').value = m.alpha;
-}
-$('#mOn').addEventListener('click', () => { S.mirror.on = !S.mirror.on; syncMirrorUI(); saveSettings(); requestRender(); });
-$('#mAlpha').addEventListener('input', e => { S.mirror.alpha = parseFloat(e.target.value); saveSettings(); requestRender(); });
-
-const SCALE_NOTE = {
-  ruler: '拍照时把尺片放在娃头旁边，把两个绿点拖到尺片的两条刻度线上，填上两条刻度之间的距离（尺片上的数字是厘米，比如拖到 0 和 4，就填 40）。两点隔得越远越准；尺片和脸差不多高时最准。',
-  face: '把两个绿点拖到脸左右最宽处的两个边缘，填上脸宽（用卡尺量一次，同款娃头以后不用再量）。脸是曲面，这种方式比尺片误差大。',
-};
-function syncScaleUI() {
-  const m = S.scale.method;
-  $$('#sMethod button').forEach(b => b.classList.toggle('on', b.dataset.v === m));
-  $('#sNote').textContent = SCALE_NOTE[m];
-  $('#sLabel').textContent = m === 'ruler' ? '两条刻度距离' : '脸宽';
-  $('#sMM').value = S.scale[m].mm;
-  $('#sMM').placeholder = m === 'ruler' ? '例如 40' : '例如 30';
-}
-$('#sMethod').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.scale.method = b.dataset.v; syncScaleUI(); saveSettings(); updateInfo(); requestRender(); });
-$('#sMM').addEventListener('input', e => { S.scale[S.scale.method].mm = e.target.value; saveSettings(); updateInfo(); requestRender(); });
-
-$('#applyScale').addEventListener('click', () => {
-  const c = S.scale[S.scale.method];
-  c.confirmed = true;
-  if (!mmPerPx()) {
-    c.confirmed = false;
-    flashHint('请分开两个绿点，填入有效的毫米数。');
-  }
-  updateInfo();
-});
-
-const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-
-function selectPair(name) {
-  let i = S.pairs.findIndex(p => p.name === name);
-  if (i < 0) { S.pairs.push({ name, p: [null, null] }); i = S.pairs.length - 1; }
-  S.active = i;
-  updateInfo(); updateHint(); requestRender();
-}
-$('#chips').addEventListener('click', e => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  if (b.dataset.custom) {
-    const n = (prompt('要测的部位叫什么？') || '').trim();
-    if (n) selectPair(n);
-  } else selectPair(b.dataset.name);
-});
-function removePair(i) {
-  S.pairs.splice(i, 1);
-  if (S.active === i) S.active = -1; else if (S.active > i) S.active--;
-}
-$('#results').addEventListener('click', e => {
-  const del = e.target.closest('[data-del]'), redo = e.target.closest('[data-redo]'), row = e.target.closest('.res');
-  if (del) {
-    const i = +del.dataset.del;
-    removePair(i);
-  } else if (redo) {
-    const i = +redo.dataset.redo;
-    S.pairs[i].auto = false;
-    S.pairs[i].p = [null, null]; S.active = i;
-  } else if (row) S.active = +row.dataset.i;
-  else return;
-  updateInfo(); updateHint(); requestRender();
-});
-
-function updateInfo() {
-  updateScan();
-  const k = mmPerPx();
-  $('#sInfo').innerHTML = k
-    ? `<span class="ok">已设置：1 mm ≈ ${(1 / k).toFixed(1)} 像素</span>，测量结果用毫米显示。`
-    : '<span class="warn">当前按像素显示。</span>请先对齐绿点，核对距离后点「确认比例尺」。';
-
-  const names = [...PRESETS, ...S.pairs.map(p => p.name).filter(n => !PRESETS.includes(n))];
-  const act = S.pairs[S.active];
-  $('#chips').innerHTML = names.map(n => {
-    const pr = S.pairs.find(p => p.name === n);
-    const cls = [act && act.name === n ? 'on' : '', pr && pr.p[0] && pr.p[1] ? 'done' : ''].join(' ');
-    return `<button class="${cls}" data-name="${esc(n)}">${esc(n)}</button>`;
-  }).join('') + '<button data-custom="1">＋自定义</button>';
-
-  if (!src) { $('#results').innerHTML = ''; return; }
-  const g = axisGeom();
-  const rows = S.pairs.map((pr, i) => {
-    const r = pairText(pr, g);
-    let body;
-    if (!r) body = `<div class="mute">还差 ${pr.p.filter(p => !p).length} 个点</div>`;
-    else if (r.bad) body = '<div class="warn">两个点在中线同一侧，请把其中一个拖到另一侧</div>';
-    else body = [r.h, r.c].map(x => `<div class="${x.ok ? 'ok' : 'warn'}">${x.ok ? '✓ ' : ''}${x.t}</div>`).join('');
-    return `<div class="res ${i === S.active ? 'sel' : ''}" data-i="${i}"><div class="rh"><b>${esc(pr.name)}${pr.auto ? ' · 自动估算' : ''}</b>`
-      + `<button data-redo="${i}">重放</button><button data-del="${i}">删除</button></div>${body}</div>`;
-  });
-  const d = derived(g);
-  if (d.length) rows.push('<div class="sum">' + d.map(x => `<div class="${x.info ? '' : x.ok ? 'ok' : 'warn'}">${x.t}</div>`).join('') + '</div>');
-  $('#results').innerHTML = rows.join('');
-}
-
-let flashTimer = 0;
-function hintText() {
-  switch (S.tab) {
-    case 'axis': return showDiff() ? '橙色标出眼周没对齐的轮廓，光影也会影响结果。拖红点校正中线。' : '拖红点对准眉心和下巴。双指放大后，可只识别画面内的娃脸。';
-    case 'mirror': return '双指放大看细节。按住右上角「按住看原图」可以临时关掉镜像。';
-    case 'scale': return S.scale.method === 'ruler' ? '把两个绿点拖到尺片的两条刻度线上，放大了拖更准。' : '把两个绿点拖到脸左右最宽处的边缘。';
-    case 'measure': {
-      const pr = S.pairs[S.active];
-      if (!pr) return '在下面选一个部位，然后在照片上点左右两侧对应的位置。';
-      const n = pr.p.filter(Boolean).length;
-      if (n === 0) return `「${pr.name}」：点照片放第 1 个点（哪一侧都行）。`;
-      if (n === 1) return `「${pr.name}」：再点另一侧。蓝色虚线圈是镜像过去的理想位置。`;
-      return `「${pr.name}」已放好，可以拖动微调。两条黄线重合就是一样高。`;
-    }
-    default: return '';
-  }
-}
-function updateHint() { if (!flashTimer) $('#hint').textContent = hintText(); }
-function flashHint(t) {
-  clearTimeout(flashTimer);
-  $('#hint').textContent = t;
-  flashTimer = setTimeout(() => { flashTimer = 0; updateHint(); }, 2200);
-}
-
-// ---------- top bar ----------
-$('#fit').addEventListener('click', fit);
-const peekOn = e => { e.preventDefault(); S.peek = true; requestRender(); };
-const peekOff = () => { S.peek = false; requestRender(); };
-$('#peek').addEventListener('pointerdown', peekOn);
-['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#peek').addEventListener(ev, peekOff));
-$('#peek').addEventListener('contextmenu', e => e.preventDefault());
-
-function summaryLines() {
-  const g = axisGeom();
-  const out = [];
-  S.pairs.forEach(pr => {
-    const r = pairText(pr, g);
-    if (r && !r.bad) out.push(`${pr.name}${pr.auto ? '（估算）' : ''}：${r.h.t}；${r.c.t}`);
-  });
-  derived(g).forEach(x => out.push(x.t));
-  if (out.length) out.push(mmPerPx() ? `比例尺：${S.scale.method === 'ruler' ? '尺片' : '脸宽'}（左右指画面左右）` : '未设比例尺，单位为像素（左右指画面左右）');
-  return out;
-}
-let lastExport = null;
-function exportImage() {
-  if (!src) return;
-  const w = src.width, h = src.height, k = 700 / Math.max(w, h);
-  const lines = summaryLines();
-  if (showDiff()) lines.push('橙色为未重合的眼周轮廓，受光影和拍照角度影响');
-  const fs = Math.round(Math.max(w, h) / 55), lh = Math.round(fs * 1.5);
-  const band = lines.length ? lh * lines.length + fs : 0;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h + band;
-  const x = c.getContext('2d');
-  x.save(); drawScene(x, k, { marks: true, sel: false, scaleMarks: false, axisHandles: false }); x.restore();
-  if (band) {
-    x.fillStyle = '#111'; x.fillRect(0, h, w, band);
-    x.fillStyle = '#fff'; x.textBaseline = 'top';
-    x.font = `${fs}px -apple-system,"PingFang SC",sans-serif`;
-    lines.forEach((t, i) => x.fillText(t, fs * 0.6, h + fs * 0.5 + i * lh));
-  }
-  $('#pvImg').src = c.toDataURL('image/jpeg', 0.9);
-  $('#preview').classList.add('show');
-  lastExport = c;
-  $('#pvShare').hidden = !(navigator.canShare && window.isSecureContext);
-}
-$('#save').addEventListener('click', exportImage);
-$('#pvClose').addEventListener('click', () => $('#preview').classList.remove('show'));
-$('#pvShare').addEventListener('click', () => {
-  if (!lastExport) return;
-  lastExport.toBlob(b => {
-    const f = new File([b], '对称检查.jpg', { type: 'image/jpeg' });
-    if (navigator.canShare({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
-  }, 'image/jpeg', 0.9);
-});
-
-syncMirrorUI();
-syncScaleUI();
-setTab('photo');
-resize();
-
-// 测试入口：#demo=<同源图片地址>
-if (location.hash.startsWith('#demo=')) loadImage(decodeURIComponent(location.hash.slice(6)), false);
-window.__dollsym = { S, view, render, loadImage, setTab, updateInfo, summaryLines, exportImage, toScr, toImg };
-})();
-</script>
 </body>
 </html>
