@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#18171f">
 <title>娃脸对称尺</title>
 <link rel="stylesheet" href="styles.css?v=2.1">
-<script defer src="symmetry.js"></script>
+<script defer src="symmetry.js?v=3"></script>
 <script defer src="drawing.js"></script>
-<script defer src="app.js"></script>
+<script defer src="app.js?v=3"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -69,7 +69,7 @@
       <button class="primary" data-act="cam"><svg><use href="#camera"/></svg>拍照</button>
       <button data-act="lib"><svg><use href="#album"/></svg>从相册选</button>
     </div>
-    <p class="tip">正对镜头，拍全脸颊和下巴，尽量均匀打光</p>
+    <p class="tip">正对镜头，拍清鼻尖和整个下巴，均匀打光</p>
   </div>
   <div class="private"><svg><use href="#lock"/></svg>照片仅在本机处理，不会上传</div>
 </main>
@@ -120,7 +120,7 @@
     </div>
     <div class="pane" data-pane="align">
       <div class="row toolbar"><button class="flat" data-act="cancel">取消</button><b>校正中线</b><button id="confirmAxis" class="primary">确认中线</button></div>
-      <div class="row"><button data-act="axisVertical">拉直</button><button data-act="axisReset">重置中线</button><span class="note">拖红点对准眉心和下巴</span></div>
+      <div class="row"><button data-act="axisVertical">拉直</button><button data-act="axisReset">重置中线</button><span id="alignHint" class="note">点选鼻尖和下巴正中</span></div>
     </div>
     <div class="pane" data-pane="scale">
       <div class="row toolbar"><button class="flat" data-act="cancel">取消</button><b>设置比例尺</b><button id="applyScale" class="primary">确认比例尺</button></div>

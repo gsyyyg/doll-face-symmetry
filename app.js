@@ -122,7 +122,7 @@ function derived(g) {
 const EYE_LABEL = '眼部中心';
 const currentScale = () => S.scale[S.scale.method];
 const eyePair = () => S.pairs.find(p => p.name === EYE_LABEL);
-const needsAlignment = () => ['eyes','round','none'].includes(S.scan.kind);
+const needsAlignment = () => !['landmarks','manual'].includes(S.scan.kind);
 const assisting = () => S.tab === 'align' || S.tab === 'scale';
 const inside = p => p && p.x>=0 && p.y>=0 && p.x<=src.width && p.y<=src.height;
 const clone = obj => JSON.parse(JSON.stringify(obj));
@@ -228,10 +228,6 @@ function gridPitch() {
   const area=S.scan.area;
   return (area ? area[1].x-area[0].x : Math.min(src.width,src.height))/8;
 }
-function gridOrigin(g) {
-  const mid=S.scan.eyes ? midpt(...S.scan.eyes) : midpt(S.axis.a,S.axis.b);
-  return add(g.a,mul(g.d,local(mid,g).y));
-}
 $('#gridToggle').onclick=()=>{
   S.grid=!gridEnabled();
   updateInfo(); requestRender();
@@ -271,7 +267,8 @@ function drawScene(c,k,area,loupe=false) {
   c.drawImage(src,0,0);
   if (S.peek) { c.restore(); return; }
   if (S.tab === 'mirror' && S.mirror.on) drawMirror(c);
-  if (gridEnabled()) DollDrawing.grid(c,k,area,g,gridOrigin(g),gridPitch());
+  // The nasal tip is the zero point of both grid directions.
+  if (gridEnabled()) DollDrawing.grid(c,k,area,g,g.a,gridPitch());
   if (showDiff()) drawDiff(c,g);
   if (S.tab !== 'scale') {
     c.strokeStyle = '#ff4268'; c.lineWidth = 1.5/k; c.setLineDash([8/k,5/k]);
@@ -290,8 +287,8 @@ function drawScene(c,k,area,loupe=false) {
   }
   c.restore();
   if (S.tab === 'align') {
-    handle(c,k,S.axis.a,'眉心','#ff486c');
-    handle(c,k,S.axis.b,'下巴','#ff486c');
+    handle(c,k,S.axis.a,'鼻尖','#ff486c');
+    handle(c,k,S.axis.b,'下巴正中','#ff486c');
   } else if (S.tab === 'scale') {
     const sc = currentScale();
     c.lineWidth = 1.8/k; c.strokeStyle='#47eda0';
@@ -399,7 +396,7 @@ function loadImage(url, revoke) {
 }
 function resetPoints() {
   const w=src.width,h=src.height;
-  S.axis={a:{x:w/2,y:h*.25},b:{x:w/2,y:h*.75}};
+  S.axis={a:{x:w/2,y:h*.56},b:{x:w/2,y:h*.82}};
   for (const m of ['ruler','face']) {
     const x = m === 'ruler' ? .3 : .2, y = m === 'ruler' ? .8 : .5;
     Object.assign(S.scale[m],{p1:{x:w*x,y:h*y},p2:{x:w*(1-x),y:h*y},placed:[false,false],confirmed:false});
@@ -433,7 +430,7 @@ function autoDetect(initial) {
     console.warn('自动识别不可用', e);
   }
   if (scan) {
-    S.axis = scan.axis;
+    S.axis = clone(scan.axis);
     S.scan = scan;
     // A user-corrected pair belongs to the user, even on a fresh scan.
     const old = S.pairs.findIndex(p => p.auto);
@@ -450,8 +447,11 @@ function autoDetect(initial) {
 
 // Calibration and alignment are reversible until the user confirms.
 let edit=null;
+function initialAnchors() {
+  return needsAlignment() ? {...S.scan.verified} : {a:true,b:true};
+}
 function beginEdit() {
-  edit={from:S.tab,view:{...view,W,H},axis:clone(S.axis),scale:clone(S.scale),moved:false};
+  edit={from:S.tab,view:{...view,W,H},axis:clone(S.axis),scale:clone(S.scale),anchors:initialAnchors()};
 }
 function finishEdit(accept) {
   if (!edit) return;
@@ -502,7 +502,13 @@ $('#applyScale').onclick=()=>{
 };
 function canConfirmAxis() {
   const {a,b}=S.axis;
-  return (!needsAlignment() || edit?.moved) && inside(a) && inside(b) && b.y-a.y>1;
+  return !!(edit?.anchors.a && edit.anchors.b && inside(a) && inside(b) && b.y-a.y>1);
+}
+function syncAxisUI() {
+  const {a,b}=edit.anchors;
+  $('#confirmAxis').disabled=!canConfirmAxis();
+  $('#alignHint').textContent=!a && !b ? '依次点鼻尖和下巴正中' :
+    !a ? '请点鼻尖，可拖动微调' : !b ? '请点下巴正中' : '拖动红点微调位置';
 }
 $('#confirmAxis').onclick=()=>{ if (canConfirmAxis()) finishEdit(true); };
 
@@ -559,7 +565,8 @@ cv.addEventListener('pointermove', e => {
     view.s = s; view.x = m.x - ix * s; view.y = m.y - iy * s;
   } else if (drag) {
 
-    if (tap && Math.hypot(p.x-tap.x,p.y-tap.y)<3) return;
+    const slop=S.tab==='align' && drag.type==='handle' ? .5 : 3;
+    if (tap && Math.hypot(p.x-tap.x,p.y-tap.y)<slop) return;
     tap=null;
     const dx=p.x-drag.last.x, dy=p.y-drag.last.y;
     drag.last=p;
@@ -567,7 +574,10 @@ cv.addEventListener('pointermove', e => {
       const q=drag.p;
       q.x=clamp(q.x+dx/view.s,0,src.width);
       q.y=clamp(q.y+dy/view.s,0,src.height);
-      if (S.tab==='align') { edit.moved=true; $('#confirmAxis').disabled=!canConfirmAxis(); }
+      if (S.tab==='align') {
+        edit.anchors[q===S.axis.a?'a':'b']=true;
+        syncAxisUI();
+      }
       if (S.tab==='scale') markScale(q);
       if (S.tab==='measure') {
         const i=S.pairs.findIndex(pr=>pr.p.includes(q));
@@ -603,6 +613,16 @@ cv.addEventListener('wheel', e => {
 
 function onTap(t) {
   const p=toImg(t);
+  // Resolve the tap in the original viewport before the calibration panel resizes it.
+  if (S.tab==='axis' && needsAlignment() && inside(p)) setTab('align');
+  if (S.tab==='align' && inside(p)) {
+    const key=!edit.anchors.a?'a':!edit.anchors.b?'b':null;
+    if (key) {
+      Object.assign(S.axis[key],p);
+      edit.anchors[key]=true;
+    }
+    return;
+  }
   if (S.tab==='scale' && inside(p)) {
     const sc=currentScale(), next=sc.placed.indexOf(false);
     if (next<0) return;
@@ -709,12 +729,14 @@ document.addEventListener('click',e=>{
     case 'scan': autoDetect(false); break;
     case 'diff': S.diff=!S.diff; break;
     case 'axisVertical': {
-      const x=(S.axis.a.x+S.axis.b.x)/2;
-      S.axis.a.x=S.axis.b.x=x;
+      // Straightening is optional. Keep the nose fixed and never treat
+      // this operation as evidence for a missing landmark.
+      if (needsAlignment() && S.axis.b.x!==S.axis.a.x) edit.anchors.b=false;
+      S.axis.b.x=S.axis.a.x;
       break;
     }
     case 'axisReset':
-      S.axis=clone(edit.axis); edit.moved=false; focusFace(); break;
+      S.axis=clone(edit.axis); edit.anchors=initialAnchors(); focusFace(); break;
     case 'clearPairs':
       if (S.pairs.length && confirm('清空所有测量点？')) {
         S.pairs=[]; S.active=-1; closeDialog();
@@ -745,9 +767,9 @@ function updateScan() {
   const info=$('#scanInfo');
   if (pending) {
     const text={
-      eyes:['中线待校正','脸型没拍全，目前只按双眼估线。'],
-      round:['中线待校正','脸型接近圆形，需要确认倾斜方向。'],
-      none:['未找到完整脸型','放大娃脸后重新识别，或手动定位。']
+      pending:['中线待校正',S.scan.verified?.b ? '鼻尖不清晰，请点一下鼻尖。' :
+        S.scan.verified?.a ? '请核对下巴正中，没拍全时请重拍。' : '请点选鼻尖和下巴正中。'],
+      none:['未找到清晰的定位点','请点选鼻尖和下巴正中，或放大再识别。']
     };
     info.innerHTML=note(...text[kind]);
   } else if (valid) {
@@ -755,7 +777,7 @@ function updateScan() {
   } else if (pair) {
     info.innerHTML=note('请核对眼部测点',r?.bad?'把两个点放在中线两侧。':'还需要补齐眼部中心。');
   } else {
-    info.innerHTML=note(kind==='manual'?'已校正中线':'已按脸型估出中线',S.scan.eyes?'可重新识别或手动测量。':'只有一侧线稿时，可用镜像起稿。');
+    info.innerHTML=note(kind==='manual'?'已校正中线':'已按鼻尖和下巴估出中线',S.scan.eyes?'可重新识别或手动测量。':'只有一侧线稿时，可用镜像起稿。');
   }
   $('[data-act="reviewEyes"]').hidden=pending || !pair;
   $('[data-act="resolve"]').hidden=!pending;
@@ -821,7 +843,7 @@ function updateInfo() {
   $('#gridToggle span').textContent=gridEnabled()?(mm?'5 mm/格':'参考格'):'网格';
   $('#scaleOpen').classList.toggle('calibrated',!!mm);
   $('#axisOpen').hidden=assisting() || S.tab==='mirror' || (S.tab==='axis' && needsAlignment());
-  if (S.tab==='align') $('#confirmAxis').disabled=!canConfirmAxis();
+  if (S.tab==='align') syncAxisUI();
   if (S.tab==='scale') syncScaleUI();
   if (S.tab==='axis') updateScan();
   if (S.tab==='measure') updateMeasure();
@@ -830,7 +852,8 @@ function updateInfo() {
 let flashTimer=0;
 function hintText() {
   if (src && gridEnabled() && gridPitch()*view.s<4) return '当前网格太密，请双指放大查看';
-  if (S.tab==='align') return !canConfirmAxis() && edit?.moved ? '请把眉心点放在下巴点上方' : '';
+  if (S.tab==='align') return edit?.anchors.a && edit.anchors.b && !canConfirmAxis() ?
+    '请把鼻尖点放在下巴点上方' : '';
   if (S.tab==='scale') return currentScale().placed.every(Boolean)?'可拖绿点微调，双指放大':'点两端放置绿点，也可拖动绿点';
   if (S.tab==='axis' && showDiff()) return '橙色也可能来自光影'+(correction(eyePair(),axisGeom())?' · 蓝箭头指调整方向':'');
   if (S.tab==='measure' && needsAlignment()) return '中线待校正，点上方「调整中线」';

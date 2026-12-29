@@ -10,9 +10,9 @@ window.onerror = m => log('ERR ' + m);
 window.onunhandledrejection = e => log('ERR ' + e.reason);
 
 // 图案的中线穿过 (540, 330)。转动整张脸，右眼仍然比左眼低 12、远 9 像素。
-function drawing({angle = 11, single = false, blank = false, cropped = false, outline = false, equal = false, extra = false, fine = false, liner = false, round = false, grid = false} = {}) {
+function drawing({angle = 11, single = false, blank = false, cropped = false, outline = false, equal = false, extra = false, fine = false, liner = false, round = false, grid = false, nose = 0, chin = 0, short = false, mouth = false} = {}) {
   const c = document.createElement('canvas');
-  c.width = 900; c.height = 720;
+  c.width = 900; c.height = short ? 490 : 720;
   const x = c.getContext('2d');
   x.fillStyle = '#767873'; x.fillRect(0, 0, c.width, c.height);
   if (blank) return c.toDataURL();
@@ -25,6 +25,18 @@ function drawing({angle = 11, single = false, blank = false, cropped = false, ou
   skin.addColorStop(0, '#d4b8a5'); skin.addColorStop(1, '#ffe4c9');
   x.fillStyle = skin;
   x.beginPath(); x.ellipse(0, 0, 249, round ? 249 : 210, 0, 0, Math.PI * 2); x.fill();
+  if (chin) {
+    x.beginPath(); x.moveTo(-138,166);
+    x.lineTo(chin,229); x.lineTo(138,166); x.fill();
+  }
+  if (nose !== null) {
+    x.fillStyle='#ad7565';
+    x.beginPath(); x.ellipse(nose,65,8,6,0,0,Math.PI*2); x.fill();
+  }
+  if (mouth) {
+    x.strokeStyle='#6e4036'; x.lineWidth=4;
+    x.beginPath(); x.moveTo(-22,104); x.quadraticCurveTo(10,115,32,105); x.stroke();
+  }
   x.fillStyle = '#3a281f'; x.strokeStyle = fine ? '#a08f85' : '#88786b'; x.lineWidth = fine ? 1 : 4;
   function eye(a, b) {
     x.beginPath(); x.ellipse(a, b, 43, 30, 0, 0, Math.PI * 2);
@@ -77,7 +89,7 @@ f.onload = async () => {
     const tilt = Math.atan2(a.x - b.x, b.y - a.y) * 180 / Math.PI;
     const center = a.x + (330 - a.y) * (b.x - a.x) / (b.y - a.y);
     check(Math.abs(tilt - degrees) < 1 && Math.abs(center - 540) < 2,
-      '按轮廓找中线 ' + degrees + '°，实测 ' + tilt.toFixed(1) + '°，x=' + center.toFixed(1));
+      '按鼻尖和下巴找中线 ' + degrees + '°，实测 ' + tilt.toFixed(1) + '°，x=' + center.toFixed(1));
   }
   function countOrange() {
     A.render();
@@ -170,18 +182,40 @@ f.onload = async () => {
   const topRight=A.toScr(high.p[1]);
   const tip={x:topRight.x-31*.6-A.view.x,y:topRight.y-31*.8-A.view.y};
   check(!rects.some(r=>tip.x>r.x && tip.x<r.x+r.w && tip.y>r.y && tip.y<r.y+r.h),'蓝色箭头尖端不遮挡部位名');
-  await open({angle:6, round:true});
-  check(S.scan.kind === 'round' && !S.pairs.length, '圆脸方向不确定，等手动定位');
+  const near = (p,x,y,tol=2) => Math.hypot(p.x-x,p.y-y)<tol;
+  await open({angle:0,nose:17,mouth:true});
+  check(near(S.axis.a,557,395) && near(S.axis.b,540,540) && S.pairs.length===1,
+    '鼻尖偏离脸框中心，红线仍穿过鼻尖和下巴 ' + JSON.stringify(S.axis));
+  const fixed=JSON.stringify(S.axis);
+  await open({angle:0,nose:17,mouth:true,equal:true});
+  check(JSON.stringify(S.axis)===fixed, '只挪右眼不改变中线');
+  await open({angle:0,nose:-12,chin:21});
+  check(near(S.axis.a,528,395) && near(S.axis.b,561,559,4) && S.pairs.length===1,
+    '下巴尖偏离轮廓轴时跟随实际下巴 ' + JSON.stringify(S.axis));
+  await open({angle:0,nose:null,mouth:true});
+  check(!S.pairs.length && !A.summaryLines().length && /鼻尖/.test($('#scanInfo').innerText),
+    '只有嘴和轮廓时不把嘴当鼻尖，不报偏差');
+  tapAt({x:552,y:391});
+  check(S.tab==='align' && near(S.axis.a,552,391) && !$('#confirmAxis').disabled,
+    '自动检查提示鼻尖不清时可直接点鼻尖补齐');
+  if (S.tab==='align') $('[data-pane="align"] [data-act="cancel"]').click();
+  await open({angle:0,short:true});
+  check(!S.pairs.length && !A.summaryLines().length && /下巴/.test($('#scanInfo').innerText),
+    '下巴被裁切时须校正，不能由双眼推出下巴');
+  await open({angle:6,round:true,nose:null});
+  check(!S.pairs.length && !A.summaryLines().length, '圆脸无鼻尖，等手动定位');
   await open({angle:-13, single:true, outline:true});
   checkAxis(-13);
   check(!S.pairs.length, '只画一只眼时不造第二个测点');
-  await open({cropped:true, angle:6});
-  check(S.scan?.kind === 'eyes' && Math.abs((S.axis.a.x + S.axis.b.x)/2 - 710) < 12 &&
-    !S.pairs.length && !A.summaryLines().length, '脸型被裁切时按双眼估线，不据此报告两眼相等');
+  await open({cropped:true,angle:6,nose:null});
+  check(!S.pairs.length && !A.summaryLines().length, '只有眼眶不据此报告两眼相等');
   $('[data-act="resolve"]').click();
   $('[data-act="axisVertical"]').click();
   check(!S.pairs.length && !A.summaryLines().length && $('#confirmAxis')?.disabled, '仅拉直参考线不能解锁纠偏读数');
-  movePoint(S.axis.b, {x:710,y:480});
+  check($('[data-pane="align"]').innerText.includes('鼻尖') && !$('[data-pane="align"]').innerText.includes('眉心'), '校正界面明确指向鼻尖');
+  tapAt({x:710,y:395});
+  movePoint(S.axis.b, {x:710,y:535});
+  check(near(S.axis.a,710,395) && near(S.axis.b,710,535),'点选鼻尖并拖动下巴，使用实际两点');
   $('#confirmAxis')?.click();
   check(S.pairs.length === 1 && /边低/.test(A.summaryLines().join(' ')), '拖红点并确认后才可按眼部测点比较');
   $('[data-act="reviewEyes"]').click();
@@ -201,6 +235,17 @@ f.onload = async () => {
   await open({blank:true});
   check(!S.pairs.length && /未找到|没找到|未识别/.test($('[data-pane="axis"]').innerText), '空图提示手动调整');
   check(!/保留之前/.test($('#hint').textContent), '换照片后不再提示上一次的识别失败');
+  $('[data-act="resolve"]').click();
+  tapAt({x:421,y:365});
+  check($('#confirmAxis').disabled, '两处都缺失时不能只设鼻尖');
+  tapAt({x:445,y:520});
+  $('#confirmAxis').click();
+  check(S.tab==='axis' && near(S.axis.a,421,365) && near(S.axis.b,445,520), '无可用定位时按鼻尖和下巴两次点击定线');
+  if (S.tab==='align') $('[data-pane="align"] [data-act="cancel"]').click();
+  $('#axisOpen').click();
+  movePoint(S.axis.b,{x:455,y:530});
+  $('[data-pane="align"] [data-act="cancel"]').click();
+  check(near(S.axis.a,421,365) && near(S.axis.b,445,520),'取消调整还原鼻尖和下巴');
   // 40 mm across 400 image pixels means 50 pixels per 5 mm square.
   // Compare rendered pixels in the photo, away from the eyes and red axis.
   await open({angle:0, equal:true});
@@ -210,8 +255,8 @@ f.onload = async () => {
     A.render();
     const context=canvas.getContext('2d'), k=canvas.width/canvas.clientWidth;
     const rgb=context.getImageData(0,0,canvas.width,canvas.height).data;
-    return x=>{
-      const q=A.toScr({x,y:221}), i=4*(Math.floor(q.y*k)*canvas.width+Math.floor(q.x*k));
+    return (x,y=221)=>{
+      const q=A.toScr({x,y}), i=4*(Math.floor(q.y*k)*canvas.width+Math.floor(q.x*k));
       return rgb[i]-rgb[i+2];
     };
   }
@@ -243,6 +288,29 @@ f.onload = async () => {
     gridButton.click();
     check(gridButton.getAttribute('aria-pressed')==='false', '网格可以关闭');
   }
+  // Nose (557,395) to chin (540,540), not the vertical centre of the ellipse.
+  await open({angle:0,nose:17,single:true});
+  A.setTab('mirror');
+  if (!S.mirror.on) $('#mOn').click();
+  const painted=gridSamples();
+  $('#mOn').click();
+  const bare=gridSamples();
+  check(bare(681.42,373.19)-painted(681.42,373.19)>24 &&
+    bare(639,345)-painted(639,345)<20, '左眼围绕鼻尖和下巴的连线反射到右侧');
+  $('#mOn').click();
+  A.setTab('axis');
+  $('#scaleOpen').click();
+  $('#sMethod [data-v="ruler"]').click();
+  tapAt({x:100,y:660}); tapAt({x:500,y:660});
+  $('#applyScale').click();
+  const withGrid=gridSamples();
+  gridButton.click();
+  const withoutGrid=gridSamples();
+  // Sample both 5 mm lines and the perpendicular through the tip.
+  const ink=(x,y)=>withoutGrid(x,y)-withGrid(x,y);
+  check(ink(504.43,414.01)>8 && ink(603.75,425.65)>8 && ink(581.83,397.91)>8 &&
+    ink(529.26,416.92)===0 && ink(578.92,422.74)===0,
+    '倾斜中线两边等距分格，水平格线经过鼻尖');
   if (location.hash) {
     await open({extra:true});
     if (location.hash === '#multi') {

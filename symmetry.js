@@ -98,8 +98,8 @@ const DollSymmetry = (() => {
       for (const m of mid) sum += Math.min(Math.abs(m - center), width * .06);
       const error = sum / (mid.length * width);
       const x = l + width / 2 + center * cos, y = t + height / 2 + center * sin;
-      const point = f => im.point(x - sin * f * span, y + cos * f * span);
-      return {angle, error, axis:{a:point(-.25),b:point(.34)}};
+      const at=(u,v)=>({x:x+cos*u-sin*v,y:y+sin*u+cos*v});
+      return {angle,error,origin:{x,y},at,cos,sin,span};
     }
     const trials = [];
     let best = {error:Infinity};
@@ -117,7 +117,7 @@ const DollSymmetry = (() => {
     // A round outline alone gives little information about tilt.
     const weak = trials.some(t => Math.abs(t.angle - best.angle) >= 8 && t.error < best.error + .002);
     if (weak) best = fit(0);
-    return best.axis ? {...best, weak, box} : null;
+    return best.at ? {...best, weak, box, rim} : null;
   }
 
   function faces(im) {
@@ -252,6 +252,153 @@ const DollSymmetry = (() => {
     return local(a,-1) && local(b,1);
   }
 
+  // A face outline supplies the search orientation, not the final axis.
+  // Read the centre of the lowest arc at several depths. A pointed or
+  // off-centre chin must be allowed to depart from the overall face fit.
+  function chinOnFace(face) {
+    const {rim,box,origin,cos,sin} = face;
+    const bottom = [];
+    let tip = 0;
+    for (let i=0; i<rim.length; i+=2) {
+      const x=box.l+rim[i]+.5-origin.x, y=box.t+rim[i+1]+.5-origin.y;
+      const u=x*cos+y*sin, v=y*cos-x*sin;
+      if (Math.abs(u)>.29*box.width || v<.24*box.height) continue;
+      bottom.push({u,v});
+      tip=Math.max(tip,v);
+    }
+    if (tip<.35*box.height) return null;
+    const centers=[];
+    for (const fraction of [.006,.012,.018]) {
+      let left=Infinity, right=-Infinity;
+      for (const {u,v} of bottom) {
+        if (tip-v>Math.max(1,box.width*fraction)) continue;
+        left=Math.min(left,u); right=Math.max(right,u);
+      }
+      if (right-left>.45*box.width) return null;
+      centers.push((left+right)/2);
+    }
+    let u=centers.sort((a,b)=>a-b)[1];
+    if (Math.abs(u)<1.5) u=0; // pixel stair steps on a symmetric curve
+    return face.at(u,tip+.5);
+  }
+
+  // For a cropped cheek, the lower boundary can still be visible. Find an
+  // actual transition out of the face, supported on both sides of the tip.
+  // Do not extend a jaw beyond the edge of the photograph.
+  function lowerEdge(im, x, y, size) {
+    const {w,h,gray}=im, r=Math.max(1,Math.round(size*.025));
+    const l=Math.max(1,Math.floor(x-.72*size)), end=Math.min(w-2,Math.ceil(x+.72*size));
+    const boundary=new Float32Array(w);
+    for (let i=l;i<=end;i++) {
+      let strongest=23;
+      for (let j=Math.ceil(y+.44*size);j<Math.min(h-r-1,y+1.32*size);j++) {
+        const a=(j-r)*w+i, b=(j+r)*w+i;
+        const jump=Math.abs((gray[a-1]+gray[a]+gray[a+1]-gray[b-1]-gray[b]-gray[b+1])/3);
+        if (jump>strongest) { strongest=jump; boundary[i]=j+.5; }
+      }
+    }
+    const mean=i=>{
+      let total=0, count=0;
+      for (let j=i-r;j<=i+r;j++) if (boundary[j]) { total+=boundary[j]; count++; }
+      return count>r ? total/count : null;
+    };
+    const step=Math.round(.28*size);
+    let best=null, score=0;
+    for (let i=l+step;i<=end-step;i++) {
+      const mid=mean(i), left=mean(i-step), right=mean(i+step);
+      if (!mid || !left || !right || Math.abs(i-x)>.32*size) continue;
+      const rise=mid-(left+right)/2;
+      if (rise<.014*size || rise>.17*size || Math.abs(left-right)>.31*size) continue;
+      const quality=rise-.14*Math.abs(left-right)-.025*Math.abs(i-x);
+      if (quality>score) { best={x:i+.5,y:mid}; score=quality; }
+    }
+    if (!best) return null;
+    // Quantisation and a rounded tip can leave several equally low pixels.
+    // Centre that short arc instead of using the strongest single edge.
+    const radius=Math.round(size*.18);
+    let edge=0, peak=0;
+    for (let i=Math.floor(best.x)-radius;i<=Math.floor(best.x)+radius;i++) {
+      const height=mean(i);
+      if (height>edge) { edge=height; peak=i; }
+    }
+    const centers=[];
+    for (const fraction of [.014,.022,.032]) {
+      const close=i=>Math.abs(i-peak)<step && mean(i)>=edge-Math.max(1.1,fraction*size);
+      let first=peak, last=peak;
+      while (close(first-1)) first--;
+      while (close(last+1)) last++;
+      if (first<=peak-step+1 || last>=peak+step-1) continue;
+      centers.push((first+last+1)/2);
+    }
+    if (!centers.length) return null;
+    return {x:centers.reduce((s,v)=>s+v,0)/centers.length,y:edge};
+  }
+
+  // Look for a small local mark/highlight in the nasal region. Use a
+  // symmetric surround so a lighting gradient alone has no centre. Long
+  // horizontal mouth strokes and features running out of the ROI are rejected.
+  function noseTip(im, center, size, cos, sin) {
+    if (size<32) return null;
+    const {gray,w,h}=im;
+    const r=Math.max(3,Math.round(.088*size));
+    const half=Math.ceil(.20*size), width=2*half+1;
+    const pixels=new Float32Array(width*width), contrast=new Float32Array(width*width);
+    const point=(u,v)=>({x:center.x+u*cos-v*sin, y:center.y+v*cos+u*sin});
+    function sample(u,v) {
+      const p=point(u,v), x=p.x-.5, y=p.y-.5;
+      const i=Math.floor(x),j=Math.floor(y), k=j*w+i, fx=x-i,fy=y-j;
+      if (i<0 || j<0 || i+1>=w || j+1>=h) return NaN;
+      return (1-fy)*(gray[k]*(1-fx)+gray[k+1]*fx)+fy*(gray[k+w]*(1-fx)+gray[k+w+1]*fx);
+    }
+    let best=null;
+    for (let v=-half;v<=half;v++) for (let u=-half;u<=half;u++) {
+      const i=(v+half)*width+u+half;
+      const level=pixels[i]=sample(u,v);
+      const surround=(sample(u-r,v)+sample(u+r,v)+sample(u,v-r)+sample(u,v+r))/4;
+      contrast[i]=level-surround;
+    }
+    const patch={w:width,h:width,queue:new Int32Array(pixels.length)};
+    for (const sign of [-1,1]) {
+      const mask=Uint8Array.from(contrast,c=>c*sign>13);
+      regions(patch,mask,Math.max(2,size*.012),b=>{
+        if (!b.l || !b.t || b.r===width-1 || b.b===width-1 || b.size<4 ||
+            b.width>size*.16 || b.height>size*.15 || b.width>2.2*b.height ||
+            b.height>2.2*b.width || b.fill<.32) return;
+        let sum=0, sx=0, sy=0, level=0;
+        for (let i=0;i<b.size;i++) {
+          const k=patch.queue[i], weight=sign*contrast[k];
+          sx+=weight*(k%width-half); sy+=weight*(Math.floor(k/width)-half);
+          level+=pixels[k]*weight; sum+=weight;
+        }
+        const u=sx/sum, v=sy/sum;
+        const support=[sample(u-r,v),sample(u+r,v),sample(u,v-r),sample(u,v+r)]
+          .map(q=>(level/sum-q)*sign);
+        if (!support.every(q=>q>9) || Math.abs(u)>.16*size || v>.135*size) return;
+        const score=sum/b.size*Math.sqrt(b.size)/(1+4*Math.hypot(u,v)/size);
+        if (!best || best.score<score) best={p:point(u,v),score};
+      });
+    }
+    if (best) return {p:best.p,clear:true};
+
+    // A lightly sculpted nose may only show a change from shadow to light.
+    // Use this as a tentative handle and request confirmation, never use
+    // shading alone to release numerical corrections.
+    const s=Math.max(2,Math.round(size*.048));
+    let max=5, weight=0, x=0, y=0;
+    const peaks=[];
+    for (let v=-half*.57;v<=half*.57;v++) for (let u=-half*.58;u<=half*.58;u++) {
+      const gradient=Math.abs(sample(u+s,v)-sample(u-s,v)-
+        (sample(u+2.5*s,v)-sample(u-2.5*s,v))/2.5);
+      if (!(gradient>5 && gradient<55)) continue;
+      peaks.push({u,v,gradient});
+      max=Math.max(max,gradient);
+    }
+    for (const p of peaks) if (p.gradient>=max*.78) {
+      x+=p.gradient*p.u; y+=p.gradient*p.v; weight+=p.gradient;
+    }
+    return weight>max*2 ? {p:point(x/weight,y/weight),clear:false} : null;
+  }
+
   function detect(src, box) {
     const im = sample(src, box);
     if (!im) return null;
@@ -262,21 +409,34 @@ const DollSymmetry = (() => {
       pair = pairs.find(p => onFace(f,p));
       if (pair) { face = f; break; }
     }
-    if (face && (pair || !pairs.length)) {
-      const b = face.box;
-      return {axis:face.axis, kind:face.weak ? 'round' : 'outline',
-        eyes:pair && points(pair), area:[im.point(b.l,b.t), im.point(b.r+1,b.b+1)]};
+    // Eye and outline detections delimit the search only. No perpendicular
+    // bisector of the two eyes is ever used as a measurement axis.
+    if (face && pairs.length && !pair) face=null;
+    const eyes=face ? pair : pairs.find(p=>p.quality>=.48);
+    if (!face && !eyes) return null;
+    let size,center,chin,area,cos=1,sin=0;
+    if (face) {
+      const b=face.box;
+      size=b.width*.4;
+      cos=face.cos; sin=face.sin;
+      center=face.at(0,face.span*.155);
+      chin=chinOnFace(face);
+      area=[im.point(b.l,b.t),im.point(b.r+1,b.b+1)];
+    } else {
+      const {a,b}=eyes, x=(a.x+b.x)/2, y=(a.y+b.y)/2;
+      size=Math.hypot(b.x-a.x,b.y-a.y);
+      center={x,y:y+.23*size};
+      chin=lowerEdge(im,x,y,size);
+      area=[im.point(x-1.22*size,y-1.15*size),im.point(x+1.22*size,y+1.20*size)];
     }
-    // With a cropped head, the perpendicular bisector of two sockets is a
-    // useful drawing guide only. Measuring those same eyes against it would
-    // always give zero error, so the caller must wait for manual alignment.
-    const guess = pairs.find(p => p.quality >= .48);
-    if (!guess) return null;
-    const {a,b} = guess, x = (a.x+b.x)/2, y = (a.y+b.y)/2;
-    const dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx,dy);
-    const point = f => im.point(x-dy*f, y+dx*f);
-    return {kind:'eyes', axis:{a:point(-.55), b:point(.65)}, eyes:points(guess),
-      area:[im.point(x-1.22*d,y-1.15*d),im.point(x+1.22*d,y+.95*d)]};
+    const nose=noseTip(im,center,size,cos,sin);
+    const a=nose?.p || center;
+    const b=chin || {x:a.x-sin*.65*size, y:a.y+cos*.65*size};
+    const reliableChin=!!chin && !face?.weak && b.y-a.y>size*.25 && Math.abs(a.x-b.x)<size*.5;
+    const verified={a:!!nose?.clear,b:reliableChin};
+    const toPhoto=p=>im.point(Math.min(im.w-.5,Math.max(.5,p.x)),Math.min(im.h-.5,Math.max(.5,p.y)));
+    return {kind:verified.a && verified.b ? 'landmarks' : 'pending', verified,
+      axis:{a:toPhoto(a),b:toPhoto(b)},eyes:eyes && points(eyes),area};
   }
   // Rectify just the eye band so the opposite location is on the same row.
   // Compare local dark edges, not skin colour. Tolerate one or two pixels of
