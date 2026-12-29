@@ -29,6 +29,7 @@ document.getElementById('f').onload = () => {
     S.axis.a.x = 400; S.axis.a.y = 100; S.axis.b.x = 400; S.axis.b.y = 500;
     S.scale.method = 'ruler';
     S.scale.ruler.p1 = { x: 100, y: 550 }; S.scale.ruler.p2 = { x: 500, y: 550 }; S.scale.ruler.mm = 40;
+    w.document.getElementById('applyScale').click();
     S.pairs.push({ name: '内眼角', p: [{ x: 340, y: 300 }, { x: 464, y: 306 }] });
     S.pairs.push({ name: '外眼角', p: [{ x: 544, y: 306 }, { x: 260, y: 300 }] });
     S.active = 0;

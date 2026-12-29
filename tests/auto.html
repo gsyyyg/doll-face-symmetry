@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>自动对称检查测试</title>
+<style>body{margin:0;background:#17171b;color:white}iframe{border:0;width:390px;height:760px}pre{position:absolute;left:400px;top:0;white-space:pre-wrap}</style></head>
+<body><iframe id="f" src="../index.html"></iframe><pre id="out"></pre>
+<script>
+const f = document.getElementById('f');
+const log = s => document.getElementById('out').textContent += s + '\n';
+const check = (ok, text) => log((ok ? 'PASS ' : 'FAIL ') + text);
+window.onerror = m => log('ERR ' + m);
+window.onunhandledrejection = e => log('ERR ' + e.reason);
+
+// 图案的中线穿过 (540, 330)。转动整张脸，右眼仍然比左眼低 12、远 9 像素。
+function drawing({angle = 11, single = false, blank = false, cropped = false, outline = false, equal = false, extra = false, fine = false, liner = false, round = false, grid = false} = {}) {
+  const c = document.createElement('canvas');
+  c.width = 900; c.height = 720;
+  const x = c.getContext('2d');
+  x.fillStyle = '#767873'; x.fillRect(0, 0, c.width, c.height);
+  if (blank) return c.toDataURL();
+  x.strokeStyle = '#ddd'; x.lineWidth = 2;
+  for (let i = 0; i < 240; i += 19) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 720); x.stroke(); }
+  for (let i = 0; i < 720; i += 19) { x.beginPath(); x.moveTo(0, i); x.lineTo(238, i); x.stroke(); }
+  if (grid) return c.toDataURL();
+  x.translate(cropped ? 710 : 540, 330); x.rotate(angle * Math.PI / 180);
+  const skin = x.createLinearGradient(-240, 0, 240, 0);
+  skin.addColorStop(0, '#d4b8a5'); skin.addColorStop(1, '#ffe4c9');
+  x.fillStyle = skin;
+  x.beginPath(); x.ellipse(0, 0, 249, round ? 249 : 210, 0, 0, Math.PI * 2); x.fill();
+  x.fillStyle = '#3a281f'; x.strokeStyle = fine ? '#a08f85' : '#88786b'; x.lineWidth = fine ? 1 : 4;
+  function eye(a, b) {
+    x.beginPath(); x.ellipse(a, b, 43, 30, 0, 0, Math.PI * 2);
+    if (outline) x.stroke(); else x.fill();
+  }
+  eye(-99, 15);
+  if (!single) eye(equal || cropped ? 99 : 108, equal || cropped ? 15 : 27);
+  if (liner) {
+    x.beginPath(); x.moveTo(-158, 5); x.quadraticCurveTo(-133,-39,-67,-8); x.lineTo(-61,5); x.stroke();
+  }
+  if (extra) {
+    x.lineWidth = 6; x.strokeStyle = '#463032';
+    x.beginPath(); x.moveTo(-143, -43); x.quadraticCurveTo(-112,-62,-62,-43); x.stroke();
+  }
+  return c.toDataURL();
+}
+f.onload = async () => {
+  const w = f.contentWindow, A = w.__dollsym, S = A.S, doc = w.document;
+  const $ = s => doc.querySelector(s);
+  w.onerror = m => log('IFRAME ERR ' + m);
+  const open = (options = {}, source = '') => new Promise(resolve => {
+    A.setTab('photo');
+    const observer = new MutationObserver(() => {
+      if (S.tab === 'axis') { observer.disconnect(); resolve(); }
+    });
+    observer.observe($('#tabs'), {attributes:true, subtree:true});
+    const image = drawing(options);
+    if (!source) return A.loadImage(image, false);
+    const bytes = Uint8Array.from(atob(image.split(',')[1]), ch => ch.charCodeAt(0));
+    const data = new w.DataTransfer();
+    data.items.add(new w.File([bytes], 'drawing.png', {type:'image/png'}));
+    $(source).files = data.files;
+    $(source).dispatchEvent(new w.Event('change'));
+  });
+  function checkAxis(degrees) {
+    const {a,b} = S.axis;
+    const tilt = Math.atan2(a.x - b.x, b.y - a.y) * 180 / Math.PI;
+    const center = a.x + (330 - a.y) * (b.x - a.x) / (b.y - a.y);
+    check(Math.abs(tilt - degrees) < 1 && Math.abs(center - 540) < 2,
+      '按轮廓找中线 ' + degrees + '°，实测 ' + tilt.toFixed(1) + '°，x=' + center.toFixed(1));
+  }
+  function countOrange() {
+    A.render();
+    const c = $('#cv'), ctx = c.getContext('2d');
+    const data = ctx.getImageData(0,0,c.width,c.height).data;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 222 && data[i+1] < 132 && data[i+1] > 64 && data[i+2] < 45) count++;
+    }
+    return count;
+  }
+  await open({}, '#fileLib');
+  checkAxis(11);
+  const estimate = A.summaryLines().join(' ');
+  const dy = /右边低 ([\d.]+) 像素/.exec(estimate);
+  const dx = /右边离中线远 ([\d.]+) 像素/.exec(estimate);
+  check(S.pairs.length === 1 && dy && dx && Math.abs(+dy[1] - 12) < 2 && Math.abs(+dx[1] - 9) < 2,
+    '两眼有偏差，未标定前用像素显示 ' + estimate);
+  check(dy && dx && Math.abs(+dy[1] - 12) <= .5 && Math.abs(+dx[1] - 9) <= .5,
+    '实心椭圆的中心估计误差不超过半个像素');
+  check(/右边低/.test($('#scanResult')?.innerText), '导入即在中线页看到偏差');
+  A.exportImage();
+  check($('#preview').classList.contains('show') && $('#pvImg').src.startsWith('data:image/jpeg;') && $('#pvImg').src.length > 5000, '自动结果可导出图片');
+  $('#pvClose').click();
+  const zoom = A.view.s;
+  A.setTab('scale');
+  $('#sMethod [data-v="ruler"]').click();
+  const visible = p => {
+    const q = A.toScr(p), cv = $('#cv');
+    return q.x > 13 && q.x < cv.clientWidth-13 && q.y > 13 && q.y < cv.clientHeight-$('#hint').offsetHeight-13;
+  };
+  check([S.scale.ruler.p1,S.scale.ruler.p2].every(visible), '从自动放大的脸切到比例尺时两个绿点可见');
+  S.scale.ruler.p1 = {x:100,y:660}; S.scale.ruler.p2 = {x:500,y:660}; S.scale.ruler.mm = 40;
+  $('#applyScale')?.click();
+  const mm = A.summaryLines().join(' ');
+  check(/右边低 1\.[0-3]\d mm/.test(mm), '校准后按实际比例显示 ' + mm);
+  A.setTab('axis');
+  check(A.view.s === zoom && /mm/.test($('#scanInfo').innerText), '切回中线后恢复放大位置并显示毫米');
+  await open({angle:-8, outline:true, equal:true}, '#fileCam');
+  checkAxis(-8);
+  check(S.pairs.length === 1 && /像素/.test(A.summaryLines().join(' ')) && !/边低|边离中线远/.test(A.summaryLines().join(' ')), '对称线稿可检测，新照片重新标定');
+  check(/高度接近/.test($('#scanInfo').innerText), '自动估算只提示接近，不断定绝对一致');
+  const symmetric = countOrange();
+  await open({angle:-8, outline:true, equal:true, extra:true});
+  const extra = countOrange();
+  check(symmetric < 30 && extra > symmetric + 80, '橙色只提示未匹配的笔画，左右一致 ' + symmetric + '，单侧加眉线 ' + extra);
+  $('#peek').dispatchEvent(new w.PointerEvent('pointerdown'));
+  check(countOrange() === 0, '按住原图隐藏差异标记');
+  $('#peek').dispatchEvent(new w.PointerEvent('pointerup'));
+  check(countOrange() === extra, '松开恢复差异标记');
+  $('[data-act="diff"]')?.click();
+  check(countOrange() === 0, '差异标记可关');
+  await open({angle:0, outline:true, equal:true, fine:true});
+  check(S.pairs.length === 1, '浅色细线稿也能找到左右眼');
+  await open({angle:0, equal:true, liner:true});
+  check(S.pairs.length === 1 && Math.hypot(S.pairs[0].p[0].x-441, S.pairs[0].p[0].y-345) < 3,
+    '眼眶旁单侧描线不应拉偏暗色眼眶中心 ' + JSON.stringify(S.pairs[0]?.p[0]));
+  await open({angle:6, round:true});
+  check(S.scan.kind === 'round' && !S.pairs.length, '圆脸方向不确定，等手动定位');
+  await open({angle:-13, single:true, outline:true});
+  checkAxis(-13);
+  check(!S.pairs.length, '只画一只眼时不造第二个测点');
+  await open({cropped:true, angle:6});
+  check(S.scan?.kind === 'eyes' && Math.abs((S.axis.a.x + S.axis.b.x)/2 - 710) < 12 &&
+    !S.pairs.length && !A.summaryLines().length, '脸型被裁切时按双眼估线，不据此报告两眼相等');
+  $('[data-act="axisVertical"]').click();
+  check(S.pairs.length === 1 && /边低/.test(A.summaryLines().join(' ')), '手动指定竖直方向后才可按眼部测点比较');
+  $('[data-act="reviewEyes"]').click();
+  check(S.tab === 'measure' && S.active === 0, '可进入测量页微调眼部');
+  $('[data-redo="0"]').click();
+  S.pairs[0].p[0] = {x:621,y:351};
+  A.setTab('axis');
+  $('[data-act="scan"]').click();
+  check(S.pairs.length === 1 && S.pairs[0].p[0].x === 621 && !S.pairs[0].p[1], '重新识别不覆盖手动点');
+  const original = JSON.stringify(S.axis);
+  A.view.x = 10000;
+  $('[data-act="scan"]').click();
+  check(JSON.stringify(S.axis) === original && S.pairs[0].p[0].x === 621, '视野中没有脸时保留中线和手动点');
+  await open({grid:true});
+  check(S.scan.kind === 'none' && !S.pairs.length, '网格背景不产生测点或中线');
+  await open({blank:true});
+  check(!S.pairs.length && /未找到|没找到|未识别/.test($('[data-pane="axis"]').innerText), '空图提示手动调整');
+  check(!/保留之前/.test($('#hint').textContent), '换照片后不再提示上一次的识别失败');
+  if (location.hash) {
+    await open({extra:true});
+    if (location.hash === '#review') $('[data-act="reviewEyes"]').click();
+    else if (location.hash === '#export') A.exportImage();
+    else A.setTab(location.hash.slice(1));
+    A.render();
+  }
+  log('DONE');
+};
+</script></body></html>
