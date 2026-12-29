@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>smoke</title>
+<style>body{margin:0;background:#000}iframe{border:0;width:390px;height:760px}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<pre id="out" style="color:#fff;position:absolute;left:400px;top:0;font-size:12px"></pre>
+<script>
+// 合成一张已知偏差的脸：中线 x=400；右眼比左眼低 6px、离中线远 4px
+function face() {
+  const c = document.createElement('canvas'); c.width = 800; c.height = 600;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f3d9c6'; x.fillRect(0, 0, 800, 600);
+  x.strokeStyle = '#222'; x.lineWidth = 4;
+  x.beginPath(); x.ellipse(300, 300, 40, 25, 0, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.ellipse(504, 306, 40, 25, 0, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.moveTo(390, 420); x.lineTo(410, 420); x.stroke();
+  return c.toDataURL('image/png');
+}
+const out = [];
+const log = s => { out.push(s); document.getElementById('out').textContent = out.join('\n'); };
+window.onerror = m => log('ERR ' + m);
+document.getElementById('f').onload = () => {
+  const w = document.getElementById('f').contentWindow;
+  w.onerror = m => log('IFRAME ERR ' + m);
+  const A = w.__dollsym;
+  A.loadImage(face(), false);
+  setTimeout(() => {
+    const S = A.S;
+    S.axis.a.x = 400; S.axis.a.y = 100; S.axis.b.x = 400; S.axis.b.y = 500;
+    S.scale.method = 'ruler';
+    S.scale.ruler.p1 = { x: 100, y: 550 }; S.scale.ruler.p2 = { x: 500, y: 550 }; S.scale.ruler.mm = 40;
+    S.pairs.push({ name: '内眼角', p: [{ x: 340, y: 300 }, { x: 464, y: 306 }] });
+    S.pairs.push({ name: '外眼角', p: [{ x: 544, y: 306 }, { x: 260, y: 300 }] });
+    S.active = 0;
+    A.setTab('measure');
+    A.summaryLines().forEach(log);
+    log('results: ' + w.document.getElementById('results').innerText.replace(/\n/g, ' | '));
+    A.setTab(location.hash.slice(1) || 'mirror');
+    A.exportImage();
+    log('export len ' + w.document.getElementById('pvImg').src.length);
+    w.document.getElementById('preview').classList.remove('show');
+    log('DONE');
+  }, 500);
+};
+</script></body></html>
