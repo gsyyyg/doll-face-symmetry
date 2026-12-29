@@ -140,7 +140,18 @@ dialog .pick{margin-top:20px}
  .pick button{min-height:48px}
 }
 @media(max-height:480px) and (orientation:landscape){
- #editor{max-width:none;display:grid;grid-template-columns:1fr 310px;grid-template-rows:auto 1fr}
+ #editor{--pad:10px;max-width:none;display:grid;grid-template-columns:minmax(0,1fr) min(52vw,340px);grid-template-rows:auto 1fr;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+ #top button{font-size:13px;padding:6px 7px}
+ #top button svg{width:16px}
+ #panel .pane{padding-inline:10px}
+ #tools{left:8px;right:8px;gap:4px;flex-wrap:wrap}
+ #tools button{padding:6px 7px;font-size:12px;gap:4px}
+ #tools button svg{width:16px}
+ #scanInfo small,#activeResult small{font-size:11px}
+ #tabs button{font-size:13px;gap:4px}
+ .moves{font-size:12.5px;column-gap:7px}
+ #allResults{font-size:13px;padding-inline:8px}
+ #hint{font-size:12px;padding-inline:9px}
  #stage{grid-row:1/3;grid-column:1}
  #top,#panel{grid-column:2}
  #panel{overflow:auto}
@@ -148,4 +159,10 @@ dialog .pick{margin-top:20px}
  .intro{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;max-width:690px;width:100%}
  .illustration{grid-row:1/5;height:60vh}
  .intro p{font-size:12px}.pick{margin-top:8px}
+}
+@media(max-height:480px) and (orientation:landscape) and (max-width:699px){
+ #tools button:not(#fit) svg,#peek svg{display:none}
+ #activeResult small{display:block;margin:0}
+ #axisActions .note{font-size:11px}
+ #axisActions{gap:5px}
 }
