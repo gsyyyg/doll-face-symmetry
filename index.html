@@ -86,10 +86,8 @@ input[type=range]{flex:1;min-width:120px}
 
   <div class="pane" data-pane="mirror">
     <div class="row"><button id="mOn">镜像：开</button></div>
-    <div class="row seg" id="mDir"><button data-v="L2R">画面左 → 盖到右</button><button data-v="R2L">画面右 → 盖到左</button></div>
-    <div class="row seg" id="mMode"><button data-v="line">描线</button><button data-v="fade">半透明</button><button data-v="diff">差异</button></div>
-    <div class="row" id="alphaRow"><span>浓度</span><input type="range" id="mAlpha" min="0.1" max="1" step="0.05"></div>
-    <div class="note" id="mNote"></div>
+    <div class="row"><span>浓度</span><input type="range" id="mAlpha" min="0.1" max="1" step="0.05"></div>
+    <div class="note">画面左半边翻过来变成蓝色线条叠在右边。蓝线和原来的线重合就是对称，错开多少就偏多少。起稿时可以照着蓝线画另一只眼。</div>
   </div>
 
   <div class="pane" data-pane="scale">
@@ -142,7 +140,10 @@ const S = {
 
 try {
   const o = JSON.parse(localStorage.getItem(STORE) || '{}');
-  if (o.mirror) Object.assign(S.mirror, o.mirror);
+  if (o.mirror) {
+    if (typeof o.mirror.on === 'boolean') S.mirror.on = o.mirror.on;
+    if (o.mirror.alpha > 0) S.mirror.alpha = o.mirror.alpha;
+  }
   if (o.method) S.scale.method = o.method;
   if (o.rulerMM) S.scale.ruler.mm = o.rulerMM;
   if (o.faceMM) S.scale.face.mm = o.faceMM;
@@ -286,6 +287,22 @@ function ghost(c, k, p) {
   c.beginPath(); c.arc(p.x, p.y, 1.5 / k, 0, Math.PI * 2); c.fillStyle = '#39a0ff'; c.fill();
 }
 
+// 点上方居中的带底色名字，切换部位后也能认出每个点
+function tag(c, k, p, text, color) {
+  const fs = 12 / k, padX = 4 / k, h = 17 / k;
+  c.font = `${fs}px -apple-system,"PingFang SC",sans-serif`;
+  const w = c.measureText(text).width + padX * 2;
+  const x = p.x - w / 2, y = p.y - 13 / k - h;
+  c.fillStyle = 'rgba(0,0,0,.62)';
+  c.beginPath();
+  if (c.roundRect) c.roundRect(x, y, w, h, 4 / k); else c.rect(x, y, w, h);
+  c.fill();
+  c.fillStyle = color;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, p.x, y + h / 2);
+  c.textAlign = 'start'; c.textBaseline = 'alphabetic';
+}
+
 function drawPairs(c, k, g, B, sel) {
   S.pairs.forEach((pr, i) => {
     const active = sel && i === S.active;
@@ -299,8 +316,13 @@ function drawPairs(c, k, g, B, sel) {
       ghost(c, k, reflect(p, g));
       marker(c, k, p, color);
     });
-    const first = pr.p[0] || pr.p[1];
-    if (first && (active || !sel)) label(c, k, { x: first.x + 10 / k, y: first.y - 10 / k }, pr.name, color);
+  });
+  // 名字最后画，不被别的点的十字线盖住；当前部位画在最上层
+  const order = S.pairs.map((pr, i) => i).filter(i => !(sel && i === S.active));
+  if (sel && S.pairs[S.active]) order.push(S.active);
+  order.forEach(i => {
+    const pr = S.pairs[i], color = sel && i === S.active ? '#ffd400' : '#ffffff';
+    pr.p.forEach(p => { if (p) tag(c, k, p, pr.name, color); });
   });
 }
 
@@ -539,24 +561,13 @@ document.addEventListener('click', e => {
   updateInfo(); updateHint(); requestRender();
 });
 
-const MODE_NOTE = {
-  line: '翻过来的那一半变成蓝色线条叠在另一边。蓝线和原来的线重合就是对称，错开多少就偏多少。起稿时可以照着蓝线画另一只眼。',
-  fade: '翻过来的那一半半透明地盖上去，适合看整体轮廓、色块大小。',
-  diff: '对称的地方会变黑，不对称的地方会亮起来，适合画完后最后检查。',
-};
 function syncMirrorUI() {
   const m = S.mirror;
   $('#mOn').textContent = '镜像：' + (m.on ? '开' : '关');
   $('#mOn').classList.toggle('on', m.on);
-  $$('#mDir button').forEach(b => b.classList.toggle('on', b.dataset.v === m.dir));
-  $$('#mMode button').forEach(b => b.classList.toggle('on', b.dataset.v === m.mode));
-  $('#alphaRow').style.display = m.mode === 'diff' ? 'none' : '';
   $('#mAlpha').value = m.alpha;
-  $('#mNote').textContent = MODE_NOTE[m.mode];
 }
 $('#mOn').addEventListener('click', () => { S.mirror.on = !S.mirror.on; syncMirrorUI(); saveSettings(); requestRender(); });
-$('#mDir').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.mirror.dir = b.dataset.v; syncMirrorUI(); saveSettings(); requestRender(); });
-$('#mMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.mirror.mode = b.dataset.v; syncMirrorUI(); saveSettings(); requestRender(); });
 $('#mAlpha').addEventListener('input', e => { S.mirror.alpha = parseFloat(e.target.value); saveSettings(); requestRender(); });
 
 const SCALE_NOTE = {
